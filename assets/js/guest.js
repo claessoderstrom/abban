@@ -1,6 +1,9 @@
 import { api, DEMO } from "./api.js";
-import { CABIN, GUIDE, CHECKOUT, PACKING, PLACES, EMERGENCY, RULES } from "./content.js";
-import { $, $$, esc, nl2br, icon, fmtLong, fmtRange, nights, plural, today, qrSvg, copy, downloadIcs, demoBanner } from "./common.js";
+import { CABIN, GUIDE, CHECKOUT, PACKING, PLACES, EMERGENCY, RULES, SEASONS } from "./content.js";
+import {
+  $, $$, esc, nl2br, icon, fmtLong, fmtRange, nights, plural, today, qrSvg, copy, downloadIcs, demoBanner, toast,
+  seasonOf, forSeason, timeAgo,
+} from "./common.js";
 
 demoBanner(DEMO);
 const app = $("#app");
@@ -10,13 +13,16 @@ const mapsQuery = encodeURIComponent(CABIN.lat && CABIN.lon ? `${CABIN.lat},${CA
 const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
 const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${mapsQuery}`;
 
+let booking = null;
+let season = null; // "winter" | "summer"
+
 async function main() {
   if (!token || !/^[0-9a-f-]{36}$/i.test(token)) return notFound();
-  let b;
-  try { b = await api.getGuestBooking(token); }
-  catch (e) { return notFound("Kunde inte hämta bokningen just nu. Försök igen om en stund."); }
-  if (!b) return notFound();
-  render(b);
+  try { booking = await api.getGuestBooking(token); }
+  catch { return notFound("Kunde inte hämta bokningen just nu. Försök igen om en stund."); }
+  if (!booking) return notFound();
+  season = seasonOf(booking.start_date, SEASONS.winterMonths);
+  render();
 }
 
 function notFound(msg = "Länken verkar inte stämma. Kontrollera att du öppnat hela länken från bekräftelsemejlet.") {
@@ -45,7 +51,8 @@ function countdown(b) {
   return { big: "Tack!", small: "för att ni tog hand om stugan" };
 }
 
-async function render(b) {
+async function render() {
+  const b = booking;
   document.title = `${b.name} · ${CABIN.name}`;
   const [label, cls, ic] = STATUS[b.status] ?? STATUS.pending;
   const approved = b.status === "approved";
@@ -54,12 +61,17 @@ async function render(b) {
   const cd = countdown(b);
   const url = location.href;
   const p = b.private ?? {};
+  const S = SEASONS[season];
+  const other = season === "winter" ? "summer" : "winter";
   const contacts = (b.contacts ?? []).map((c) => ({ label: c.name || "Ägare", value: c.phone }));
+  const notices = b.notices ?? [];
+  const places = forSeason(PLACES, season);
+  const checkout = forSeason(CHECKOUT, season);
 
   const nav = [
     approved && ["ankomst", "Ankomst"], ["hitta", "Hitta hit"], ["guide", "Så funkar stugan"],
     ["omrade", "Närområdet"], CABIN.lat && ["vader", "Väder"], ["packa", "Packlista"],
-    ["utcheckning", "Utcheckning"], ["nummer", "Viktiga nummer"],
+    ["utcheckning", "Utcheckning"], ["gastbok", "Gästbok & felanmälan"], ["nummer", "Viktiga nummer"],
   ].filter(Boolean);
 
   app.innerHTML = `
@@ -72,6 +84,7 @@ async function render(b) {
         <span class="badge ${cls}">${icon(ic)} ${label}</span>
         <span>${icon("calendar")} ${fmtRange(b.start_date, b.end_date)}</span>
         <span>${icon("users")} ${plural(b.guests, "person", "personer")}</span>
+        ${inactive ? "" : `<span>${S.emoji} ${S.label}vistelse</span>`}
       </div>
     </div>
   </header>
@@ -90,7 +103,7 @@ async function render(b) {
              <div class="stat"><span class="k">Utcheckning</span><span class="v">${fmtLong(b.end_date)}</span><span class="small muted">senast kl. ${CABIN.checkOut}</span></div>
              <div class="stat"><span class="k">Längd</span><span class="v">${plural(nights(b.start_date, b.end_date), "natt", "nätter")}</span></div>
            </div>
-           ${b.admin_note && approved ? `<p class="msg" style="margin-top:18px;padding:12px 14px;border-radius:10px;background:var(--bg-2)"><b>Hälsning från oss:</b><br>${nl2br(b.admin_note)}</p>` : ""}
+           ${b.admin_note && approved ? `<p style="margin:18px 0 0;padding:12px 14px;border-radius:10px;background:var(--bg-2)"><b>Hälsning från oss:</b><br>${nl2br(b.admin_note)}</p>` : ""}
            ${!approved ? `<div class="notice" style="margin-top:18px">${icon("info")}<div>Din förfrågan väntar på att godkännas av någon av oss ägare. Du får ett mejl när den är klar – då dyker även kod och wifi upp här.</div></div>` : ""}`}
     </div>
     ${inactive ? "" : `<div class="card">
@@ -98,7 +111,7 @@ async function render(b) {
       <div class="qrbox">
         <div class="qr" id="qr"></div>
         <div style="flex:1;min-width:200px">
-          <p class="small muted">Skanna med mobilen eller spara länken – den här sidan är din guide under hela vistelsen.</p>
+          <p class="small muted">Skanna med mobilen eller spara länken – den här sidan är din guide under hela vistelsen. ${approved ? "Dagen före ankomst får du en påminnelse med koden via mejl." : ""}</p>
           <div class="actions">
             <button class="btn btn-sm" id="copy">${icon("copy")} Kopiera länk</button>
             <button class="btn btn-ghost btn-sm" id="ics">${icon("calendar")} Lägg i kalendern</button>
@@ -111,11 +124,14 @@ async function render(b) {
   ${inactive ? "" : `
   ${approved ? `<section class="gsec" id="ankomst"><div class="wrap">
     <h2>${icon("key")} Ankomst</h2>
+    ${notices.length ? `<div class="notice" style="margin-bottom:14px">${icon("alert")}<div><b>Bra att veta just nu</b>
+      <ul style="margin:6px 0 0;padding-left:1.1em">${notices.map((n) => `<li>${nl2br(n.text)}</li>`).join("")}</ul></div></div>` : ""}
     <div class="card secret">
       ${Object.values(p).some(Boolean) ? `<dl>
         ${p.access ? `<div><dt>Så kommer du in</dt><dd>${nl2br(p.access)}</dd></div>` : ""}
         ${p.wifi_name ? `<div><dt>Wifi</dt><dd><code>${esc(p.wifi_name)}</code>${p.wifi_password ? ` &nbsp;lösenord <code>${esc(p.wifi_password)}</code>` : ""}</dd></div>` : ""}
         ${p.parking ? `<div><dt>Parkering</dt><dd>${nl2br(p.parking)}</dd></div>` : ""}
+        ${p[season] ? `<div><dt>${S.emoji} ${S.label}tips</dt><dd>${nl2br(p[season])}</dd></div>` : ""}
         ${p.other ? `<div><dt>Bra att veta</dt><dd>${nl2br(p.other)}</dd></div>` : ""}
       </dl>` : `<p class="muted" style="margin:0">Instruktioner för hur ni kommer in skickas separat av oss ägare.</p>`}
     </div>
@@ -135,15 +151,22 @@ async function render(b) {
 
   <section class="gsec" id="guide"><div class="wrap">
     <h2>${icon("info")} Så fungerar stugan</h2>
-    ${GUIDE.map((g, i) => `<details class="acc" ${i === 0 ? "open" : ""}><summary>${icon(g.icon)} ${esc(g.title)}</summary>
+    <div class="season-bar">
+      <p>${S.emoji} ${esc(S.intro)}</p>
+      <button class="btn btn-ghost btn-sm" id="swapSeason">Visa ${SEASONS[other].label.toLowerCase()}instruktioner ${SEASONS[other].emoji}</button>
+    </div>
+    ${forSeason(GUIDE, season).map((g, i) => `<details class="acc" ${i === 0 ? "open" : ""}><summary>${icon(g.icon)} ${esc(g.title)}${g.season ? ` <span class="badge" style="margin-left:6px">${SEASONS[g.season].emoji} ${SEASONS[g.season].label}</span>` : ""}</summary>
       <div class="acc-body">${nl2br(g.body)}</div></details>`).join("")}
     <details class="acc"><summary>${icon("list")} Husregler</summary><div class="acc-body"><ul style="margin:0;padding-left:1.2em">${RULES.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></div></details>
   </div></section>
 
   <section class="gsec" id="omrade"><div class="wrap">
-    <h2>${icon("nature")} Närområdet</h2>
-    <div class="grid-3">${PLACES.map((pl) => `<div class="place">${icon(pl.cat)}<div>
-      <h3>${esc(pl.name)}</h3><p>${esc(pl.text)}</p>${pl.distance ? `<span class="dist">${esc(pl.distance)}</span>` : ""}</div></div>`).join("")}</div>
+    <h2>${icon("nature")} Närområdet ${S.emoji}</h2>
+    <p class="muted">Tips för en ${S.label.toLowerCase()}vistelse – från stugknuten till Hemavan, Tärnaby, Kittelfjäll och Borgafjäll.</p>
+    <div class="grid-3">${places.map((pl) => `<div class="place">${icon(pl.cat)}<div>
+      <h3>${esc(pl.name)}</h3><p>${esc(pl.text)}</p>
+      <div class="dist">${pl.distance ? esc(pl.distance) : ""}${pl.link ? `${pl.distance ? " · " : ""}<a href="${esc(pl.link)}" target="_blank" rel="noopener">Mer info</a>` : ""}</div>
+    </div></div>`).join("")}</div>
   </div></section>
 
   ${CABIN.lat ? `<section class="gsec" id="vader"><div class="wrap">
@@ -153,16 +176,50 @@ async function render(b) {
   </div></section>` : ""}
 
   <section class="gsec" id="packa"><div class="wrap">
-    <h2>${icon("bag")} Packlista</h2>
-    <div class="card"><ul style="margin:0;padding-left:1.2em;columns:2 260px">${PACKING.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+    <h2>${icon("bag")} Packlista ${S.emoji}</h2>
+    <div class="card"><ul style="margin:0;padding-left:1.2em;columns:2 260px">${forSeason(PACKING, season).map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul></div>
   </div></section>
 
   <section class="gsec" id="utcheckning"><div class="wrap">
     <h2>${icon("check")} Innan ni åker</h2>
     <p class="muted">Bocka av medan ni städar – listan sparas i din mobil.</p>
-    <div class="progress" style="max-width:720px"><i id="prog"></i></div>
-    <ul class="checklist" id="checklist" style="max-width:720px">${CHECKOUT.map((c, i) =>
-      `<li><label><input type="checkbox" data-i="${i}"><span>${esc(c)}</span></label></li>`).join("")}</ul>
+    <div style="max-width:720px">
+      <div class="progress"><i id="prog"></i></div>
+      <ul class="checklist" id="checklist">${checkout.map((c, i) =>
+        `<li><label><input type="checkbox" data-i="${i}"><span>${esc(c.text)}${c.season ? ` <small class="muted">${SEASONS[c.season].emoji}</small>` : ""}</span></label></li>`).join("")}</ul>
+      ${approved ? `<div class="card" id="coCard" style="margin-top:16px">
+        ${b.checked_out
+          ? `<p style="margin:0">${icon("check")} <b>Tack! Vi har fått er utcheckning.</b> Ha en fin hemresa.</p>`
+          : `<form class="form" id="coForm">
+              <h3 style="margin:0">Klart? Meddela oss</h3>
+              <label>Något som tagit slut eller behöver fixas till nästa gäst? <span class="muted" style="font-weight:400">(valfritt)</span>
+                <textarea name="text" rows="2" style="min-height:0" placeholder="t.ex. Diskmedlet är slut, en glödlampa i hallen är trasig"></textarea></label>
+              <button class="btn" type="submit">${icon("check")} Vi har checkat ut</button>
+            </form>`}
+      </div>` : ""}
+    </div>
+  </div></section>
+
+  <section class="gsec" id="gastbok"><div class="wrap">
+    <h2>${icon("book")} Gästbok & felanmälan</h2>
+    <div class="grid-2" style="align-items:start">
+      <div style="display:grid;gap:16px">
+        ${approved ? `
+        <form class="card form" id="issueForm">
+          <h3 style="margin:0">${icon("alert")} Något som inte fungerar?</h3>
+          <p class="small muted" style="margin:0">Skriv här så får vi ägare ett mejl direkt. Är det akut – ring oss (se nedan).</p>
+          <textarea name="text" rows="3" required placeholder="Beskriv vad som hänt"></textarea>
+          <button class="btn" type="submit">Skicka felanmälan</button>
+        </form>
+        <form class="card form" id="gbForm">
+          <h3 style="margin:0">${icon("book")} Skriv i gästboken</h3>
+          <p class="small muted" style="margin:0">Hälsning, minne eller tips till nästa gäst? Inlägget visas med ditt förnamn.</p>
+          <textarea name="text" rows="3" required placeholder="Tack för en underbar vecka…"></textarea>
+          <button class="btn btn-ghost" type="submit">Publicera i gästboken</button>
+        </form>` : `<div class="card"><p class="muted" style="margin:0">När bokningen är godkänd kan du skriva i gästboken och felanmäla härifrån.</p></div>`}
+      </div>
+      <div class="card"><h3>Från gästboken</h3><div id="gbList"><p class="muted small">Laddar…</p></div></div>
+    </div>
   </div></section>
 
   <section class="gsec" id="nummer" style="padding-bottom:64px"><div class="wrap">
@@ -180,18 +237,24 @@ async function render(b) {
     start_date: b.start_date, end_date: b.end_date, title: CABIN.name,
     description: `Din stugguide: ${url}`, location: `${CABIN.address}, ${CABIN.area}`,
   });
-  setupChecklist();
+  $("#swapSeason").onclick = () => {
+    season = other;
+    render().then(() => $("#guide").scrollIntoView());
+  };
+  setupChecklist(checkout);
+  setupPosting();
+  loadGuestbook();
   if (CABIN.lat) loadWeather();
 }
 
-function setupChecklist() {
-  const key = `stugan-checklist-${token}`;
+function setupChecklist(items) {
+  const key = `stugan-checklist-${token}-${season}`;
   let done = [];
   try { done = JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { /* ignoreras */ }
   const boxes = $$("#checklist input");
   const update = () => {
     const n = boxes.filter((x) => x.checked).length;
-    $("#prog").style.width = `${(n / boxes.length) * 100}%`;
+    $("#prog").style.width = `${(n / items.length) * 100}%`;
   };
   boxes.forEach((x) => {
     x.checked = done.includes(Number(x.dataset.i));
@@ -202,6 +265,44 @@ function setupChecklist() {
     };
   });
   update();
+}
+
+function setupPosting() {
+  const bind = (sel, kind, done) => {
+    const f = $(sel);
+    if (!f) return;
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = f.querySelector("button");
+      btn.disabled = true;
+      try {
+        await api.guestPost(token, kind, f.text.value);
+        done(f);
+      } catch (er) { toast(er.message, "err"); btn.disabled = false; }
+    };
+  };
+  bind("#issueForm", "issue", (f) => {
+    f.reset(); f.querySelector("button").disabled = false;
+    toast("Tack! Vi har fått din felanmälan.");
+  });
+  bind("#gbForm", "guestbook", (f) => {
+    f.reset(); f.querySelector("button").disabled = false;
+    toast("Tack för din hälsning!"); loadGuestbook();
+  });
+  bind("#coForm", "checkout", () => {
+    booking.checked_out = true;
+    $("#coCard").innerHTML = `<p style="margin:0">${icon("check")} <b>Tack! Vi har fått er utcheckning.</b> Ha en fin hemresa.</p>`;
+  });
+}
+
+async function loadGuestbook() {
+  const el = $("#gbList");
+  try {
+    const list = await api.getGuestbook(8);
+    el.innerHTML = list.length ? list.map((g) => `<blockquote class="gb">
+      <p>${nl2br(g.text)}</p><footer>— ${esc(g.name)}, ${timeAgo(g.created_at)}</footer></blockquote>`).join("")
+      : `<p class="muted small">Inga inlägg än – bli först!</p>`;
+  } catch { el.innerHTML = `<p class="muted small">Kunde inte hämta gästboken.</p>`; }
 }
 
 const WMO = (c) => c === 0 ? "☀️" : c <= 2 ? "🌤️" : c === 3 ? "☁️" : c <= 48 ? "🌫️" : c <= 57 ? "🌦️"

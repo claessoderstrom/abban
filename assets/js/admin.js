@@ -3,7 +3,7 @@ import { CABIN } from "./content.js";
 import { SUPABASE_URL } from "./config.js";
 import {
   $, $$, esc, nl2br, icon, toast, Calendar, fmtDate, fmtRange, nights, plural, today, iso, addDays, parse,
-  qrSvg, guestUrl, copy, demoBanner,
+  qrSvg, guestUrl, copy, demoBanner, timeAgo,
 } from "./common.js";
 
 demoBanner(DEMO, "Demoläge – du är inloggad som demo-admin. Ändringar sparas bara i din webbläsare.");
@@ -11,6 +11,7 @@ const app = $("#app");
 const dlg = $("#dlg");
 let me = null;
 let bookings = [];
+let logEntries = [];
 let cal = null;
 
 const STATUS = { pending: "Väntar", approved: "Godkänd", rejected: "Avslagen", cancelled: "Avbokad" };
@@ -71,6 +72,8 @@ const TABS = [
   ["requests", "Förfrågningar", "clock"],
   ["calendar", "Kalender", "calendar"],
   ["list", "Alla bokningar", "list"],
+  ["log", "Stuglogg", "clipboard"],
+  ["guestbook", "Gästbok", "book"],
   ["info", "Stuginfo", "key"],
   ["admins", "Admins", "users"],
 ];
@@ -78,7 +81,7 @@ const TABS = [
 function renderShell() {
   app.innerHTML = `<div class="wrap" style="padding-bottom:64px">
     <div class="tabs" role="tablist">
-      ${TABS.map(([id, t, ic], i) => `<button role="tab" data-tab="${id}" aria-selected="${i === 0}">${icon(ic)} ${t}${id === "requests" ? ' <span class="count" id="reqCount"></span>' : ""}</button>`).join("")}
+      ${TABS.map(([id, t, ic], i) => `<button role="tab" data-tab="${id}" aria-selected="${i === 0}">${icon(ic)} ${t}${id === "requests" ? ' <span class="count" id="reqCount"></span>' : id === "log" ? ' <span class="count" id="logCount"></span>' : ""}</button>`).join("")}
       <span style="flex:1"></span>
       <button class="btn btn-sm" id="newBooking" style="align-self:center">${icon("plus")} Ny bokning</button>
     </div>
@@ -94,18 +97,21 @@ function showTab(id) {
   $$("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === id)));
   $$(".panel").forEach((p) => p.hidden = p.id !== `p-${id}`);
   history.replaceState(null, "", `#${id}`);
-  ({ requests: renderRequests, calendar: renderCalendar, list: renderList, info: renderInfo, admins: renderAdmins })[id]();
+  ({ requests: renderRequests, calendar: renderCalendar, list: renderList, log: renderLog, guestbook: renderGuestbook,
+     info: renderInfo, admins: renderAdmins })[id]();
 }
 
 async function refresh() {
-  try { bookings = await api.listBookings(); }
+  try { [bookings, logEntries] = await Promise.all([api.listBookings(), api.listLog()]); }
   catch (e) { toast(e.message, "err"); }
   const n = bookings.filter((b) => b.status === "pending").length;
   $("#reqCount").textContent = n || "";
+  $("#logCount").textContent = logEntries.filter((l) => l.kind === "issue" && !l.resolved_at).length || "";
   const active = $(".panel:not([hidden])")?.id?.slice(2);
   if (active === "requests") renderRequests();
   if (active === "list") renderList();
   if (active === "calendar") cal?.load();
+  if (active === "log") renderLog();
 }
 
 // ================================================================ förfrågningar
@@ -262,6 +268,8 @@ async function openBooking(b = null, startDate = null) {
         <p class="muted" style="margin:0 0 8px">Gästens personliga sida</p>
         <div class="actions"><button type="button" class="btn btn-ghost btn-sm" id="cpy">${icon("copy")} Kopiera länk</button>
         <a class="btn btn-ghost btn-sm" href="${esc(guestUrl(b.token))}" target="_blank">${icon("link")} Öppna</a></div>
+        ${b.status === "approved" && b.email ? `<button type="button" class="btn btn-ghost btn-sm" id="remind" style="margin-top:8px">${icon("bell")} Skicka påminnelse med kod</button>
+          <p class="muted" style="margin:6px 0 0">${b.reminder_sent_at ? `Påminnelse skickad ${timeAgo(b.reminder_sent_at)}` : "Skickas automatiskt dagen före ankomst"}</p>` : ""}
         ${b.decided_by ? `<p class="muted" style="margin:10px 0 0">Beslut: ${esc(b.decided_by)}, ${new Date(b.decided_at).toLocaleDateString("sv-SE")}</p>` : ""}
       </div></div>`}
     </div>
@@ -288,6 +296,12 @@ async function openBooking(b = null, startDate = null) {
   if (!isNew) {
     $("#dqr").innerHTML = await qrSvg(guestUrl(b.token), 132);
     $("#cpy").onclick = () => copy(guestUrl(b.token));
+    if ($("#remind")) $("#remind").onclick = async (ev) => {
+      if (!confirm(`Skicka påminnelse med kod och wifi till ${b.email}?`)) return;
+      ev.target.disabled = true;
+      try { await api.sendReminder(b.id); toast(DEMO ? "Påminnelse markerad som skickad (demo)" : "Påminnelse skickad"); await refresh(); }
+      catch (er) { toast(er.message, "err"); ev.target.disabled = false; }
+    };
     $("#del").onclick = async () => {
       if (!confirm(`Ta bort bokningen för ${b.name} permanent? (Vill du meddela gästen – ändra hellre status till Avbokad.)`)) return;
       try { await api.deleteBooking(b.id); dlg.close(); toast("Borttagen"); await refresh(); }
@@ -312,6 +326,102 @@ async function openBooking(b = null, startDate = null) {
   };
 }
 
+// ================================================================ stuglogg
+const LOG_KIND = {
+  issue: ["Att fixa", "alert"], checkout: ["Utcheckning", "out"], cleaning: ["Städat / fixat", "broom"], note: ["Anteckning", "clipboard"],
+};
+function logItem(l) {
+  const [label, ic] = LOG_KIND[l.kind] ?? LOG_KIND.note;
+  const bk = l.booking_id && bookings.find((b) => b.id === l.booking_id);
+  return `<div class="log-item k-${l.kind} ${l.resolved_at ? "resolved" : ""}">
+    ${icon(ic)}
+    <div><p>${nl2br(l.text)}</p>
+      <div class="log-meta">${label} · ${esc(l.author ?? "")}${l.source === "guest" ? " (gäst)" : ""} · ${timeAgo(l.created_at)}
+        ${bk ? ` · bokning ${fmtRange(bk.start_date, bk.end_date)}` : ""}
+        ${l.resolved_at ? ` · åtgärdat av ${esc(l.resolved_by ?? "")} ${timeAgo(l.resolved_at)}` : ""}</div></div>
+    <div class="log-actions">
+      ${l.kind === "issue" && !l.resolved_at ? `
+        <label class="toggle" title="Visas för gäster som 'Bra att veta just nu'"><input type="checkbox" data-pub="${l.id}" ${l.public ? "checked" : ""}> Visa för gäster</label>
+        <button class="btn btn-ok btn-sm" data-fix="${l.id}">${icon("check")} Åtgärdad</button>` : ""}
+      ${l.kind === "issue" && l.resolved_at ? `<button class="btn btn-ghost btn-sm" data-reopen="${l.id}">Öppna igen</button>` : ""}
+      <button class="icon-btn" style="width:32px;height:32px" data-dellog="${l.id}" aria-label="Ta bort">${icon("trash")}</button>
+    </div></div>`;
+}
+function renderLog() {
+  const el = $("#p-log");
+  const open = logEntries.filter((l) => l.kind === "issue" && !l.resolved_at);
+  const history = logEntries.filter((l) => !(l.kind === "issue" && !l.resolved_at));
+  const lastCheckout = logEntries.find((l) => l.kind === "checkout");
+  const lastClean = logEntries.find((l) => l.kind === "cleaning");
+  el.innerHTML = `<div class="grid-2" style="align-items:start">
+    <div style="display:grid;gap:16px">
+      <div class="card">
+        <h3>Att fixa ${open.length ? `<span class="badge badge-rejected">${open.length}</span>` : ""}</h3>
+        ${open.length ? open.map(logItem).join("") : `<p class="muted" style="margin:0">${icon("check")} Inget som behöver fixas just nu.</p>`}
+      </div>
+      <div class="card">
+        <h3>Historik</h3>
+        ${history.length ? history.slice(0, 60).map(logItem).join("") : `<p class="muted" style="margin:0">Inga anteckningar än.</p>`}
+      </div>
+    </div>
+    <div style="display:grid;gap:16px">
+      <div class="card">
+        <h3>Läget i stugan</h3>
+        <dl class="kv">
+          <dt>Senaste utcheckning</dt><dd>${lastCheckout ? `${esc(lastCheckout.author ?? "")}, ${timeAgo(lastCheckout.created_at)}` : "–"}</dd>
+          <dt>Senast städat/fixat</dt><dd>${lastClean ? `${timeAgo(lastClean.created_at)}` : "–"}</dd>
+          <dt>Öppna ärenden</dt><dd>${open.length}</dd>
+          <dt>Visas för gäster</dt><dd>${open.filter((l) => l.public).length}</dd>
+        </dl>
+      </div>
+      <form class="card form" id="logForm">
+        <h3 style="margin:0">Ny anteckning</h3>
+        <label>Typ<select name="kind">
+          <option value="issue">Att fixa</option><option value="cleaning">Städat / fixat</option><option value="note">Anteckning</option>
+        </select></label>
+        <label>Text<textarea name="text" rows="3" required placeholder="t.ex. Byt filter i värmepumpen, köp ny brandsläckare"></textarea></label>
+        <label class="check"><input type="checkbox" name="public"><span>Visa för gäster som "Bra att veta just nu" (endast <i>Att fixa</i>)</span></label>
+        <button class="btn" type="submit">Spara</button>
+      </form>
+      <p class="small muted">Gästernas felanmälningar och utcheckningar hamnar här automatiskt, och alla admins får ett mejl.</p>
+    </div>
+  </div>`;
+  const act = async (fn, msg) => { try { await fn(); if (msg) toast(msg); await refresh(); renderLog(); } catch (e) { toast(e.message, "err"); } };
+  $$("[data-fix]", el).forEach((b) => b.onclick = () => act(() => api.updateLog(b.dataset.fix, { resolved_at: new Date().toISOString(), resolved_by: me }), "Markerad som åtgärdad"));
+  $$("[data-reopen]", el).forEach((b) => b.onclick = () => act(() => api.updateLog(b.dataset.reopen, { resolved_at: null, resolved_by: null })));
+  $$("[data-pub]", el).forEach((b) => b.onchange = () => act(() => api.updateLog(b.dataset.pub, { public: b.checked }), b.checked ? "Visas nu för gäster" : "Dold för gäster"));
+  $$("[data-dellog]", el).forEach((b) => b.onclick = () => confirm("Ta bort anteckningen?") && act(() => api.deleteLog(b.dataset.dellog), "Borttagen"));
+  $("#logForm").onsubmit = (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(e.target));
+    act(() => api.addLog({ kind: d.kind, text: d.text.trim(), public: d.kind === "issue" && !!d.public, source: "admin", author: me }), "Sparat");
+  };
+}
+
+// ================================================================ gästbok
+async function renderGuestbook() {
+  const el = $("#p-guestbook");
+  let list = [];
+  try { list = await api.listGuestbookAll(); } catch (e) { toast(e.message, "err"); }
+  el.innerHTML = `<div class="card">
+    <h3>Gästboken</h3>
+    <p class="small muted">Inläggen visas på startsidan och på gästsidorna. Dölj sådant som inte passar.</p>
+    ${list.length ? list.map((g) => `<div class="log-item ${g.hidden ? "resolved" : ""}">${icon("book")}
+      <div><p>${nl2br(g.text)}</p><div class="log-meta">${esc(g.name)} · ${timeAgo(g.created_at)}${g.hidden ? " · dold" : ""}</div></div>
+      <div class="log-actions">
+        <button class="btn btn-ghost btn-sm" data-hide="${g.id}" data-v="${g.hidden ? "0" : "1"}">${icon("eye")} ${g.hidden ? "Visa" : "Dölj"}</button>
+        <button class="icon-btn" style="width:32px;height:32px" data-delgb="${g.id}" aria-label="Ta bort">${icon("trash")}</button>
+      </div></div>`).join("") : `<div class="empty-state">${icon("book")}<p>Inga inlägg än.</p></div>`}
+  </div>`;
+  $$("[data-hide]", el).forEach((b) => b.onclick = async () => {
+    try { await api.updateGuestbook(b.dataset.hide, { hidden: b.dataset.v === "1" }); renderGuestbook(); } catch (e) { toast(e.message, "err"); }
+  });
+  $$("[data-delgb]", el).forEach((b) => b.onclick = async () => {
+    if (!confirm("Ta bort inlägget permanent?")) return;
+    try { await api.deleteGuestbook(b.dataset.delgb); renderGuestbook(); } catch (e) { toast(e.message, "err"); }
+  });
+}
+
 // ================================================================ stuginfo (privat)
 async function renderInfo() {
   const el = $("#p-info");
@@ -321,13 +431,15 @@ async function renderInfo() {
   el.innerHTML = `<div class="grid-2" style="align-items:start">
     <form class="card form" id="pf">
       <h3>Privat stuginfo</h3>
-      <p class="small muted" style="margin:0">Visas <b>bara</b> för gäster med godkänd bokning, på deras personliga sida – och försvinner automatiskt två dagar efter utcheckning.</p>
+      <p class="small muted" style="margin:0">Visas <b>bara</b> för gäster med godkänd bokning, på deras personliga sida och i påminnelsemejlet dagen före ankomst – och försvinner automatiskt två dagar efter utcheckning.</p>
       <label>Så kommer man in (nyckel, kodlås, nyckelgömma)<textarea name="access" rows="3">${esc(p.access ?? "")}</textarea></label>
       <div class="row-2">
         <label>Wifi-namn<input name="wifi_name" value="${esc(p.wifi_name ?? "")}"></label>
         <label>Wifi-lösenord<input name="wifi_password" value="${esc(p.wifi_password ?? "")}"></label>
       </div>
       <label>Parkering<textarea name="parking" rows="2" style="min-height:0">${esc(p.parking ?? "")}</textarea></label>
+      <label>❄️ Vinterinstruktioner <span class="muted" style="font-weight:400">(visas för ankomst nov–apr)</span><textarea name="winter" rows="3" placeholder="t.ex. var huvudkranen sitter, plogning, motorvärmaruttag">${esc(p.winter ?? "")}</textarea></label>
+      <label>☀️ Sommarinstruktioner <span class="muted" style="font-weight:400">(visas för ankomst maj–okt)</span><textarea name="summer" rows="3" placeholder="t.ex. båtlåsets kod, var flytvästarna finns">${esc(p.summer ?? "")}</textarea></label>
       <label>Övrigt bra att veta<textarea name="other" rows="3">${esc(p.other ?? "")}</textarea></label>
       <button class="btn" type="submit">Spara</button>
     </form>

@@ -1,6 +1,6 @@
 import { api, DEMO } from "./api.js";
 import { CABIN, INTRO, FACTS, RULES } from "./content.js";
-import { $, $$, esc, icon, Calendar, fmtDate, fmtRange, nights, plural, toast, qrSvg, guestUrl, copy, demoBanner } from "./common.js";
+import { $, $$, esc, nl2br, timeAgo, icon, Calendar, fmtDate, fmtRange, nights, plural, toast, qrSvg, guestUrl, copy, demoBanner } from "./common.js";
 
 demoBanner(DEMO, 'Demoläge – ingen databas kopplad ännu. Testa fritt; allt sparas bara i din webbläsare. <a href="admin.html">Prova admin →</a>');
 
@@ -84,3 +84,11 @@ async function showSuccess(token, data) {
   $("#copyLink").onclick = () => copy(url);
   $("#formCard").scrollIntoView({ behavior: "smooth", block: "center" });
 }
+
+// ---------- gästboken
+api.getGuestbook(3).then((list) => {
+  if (!list?.length) return;
+  $("#gbList").innerHTML = list.map((g) => `<blockquote class="gb"><p>”${nl2br(g.text)}”</p>
+    <footer>— ${esc(g.name)}, ${timeAgo(g.created_at)}</footer></blockquote>`).join("");
+  $("#gastbok").hidden = false;
+}).catch(console.warn);

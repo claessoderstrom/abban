@@ -30,6 +30,16 @@ const real = {
   async getGuestBooking(token) {
     return check(await (await client()).rpc("get_guest_booking", { p_token: token }));
   },
+  async guestPost(token, kind, text) {
+    const id = check(await (await client()).rpc("guest_post", { p_token: token, p_kind: kind, p_text: text }));
+    if (kind !== "guestbook") {
+      (await client()).functions.invoke("notify", { body: { type: "guest_post", token, id } }).catch(console.warn);
+    }
+    return id;
+  },
+  async getGuestbook(limit = 20) {
+    return check(await (await client()).rpc("get_guestbook", { p_limit: limit }));
+  },
 
   // ---- auth
   async session() { return (await (await client()).auth.getSession()).data.session; },
@@ -56,6 +66,21 @@ const real = {
     const { error } = await (await client()).functions.invoke("notify", { body: { type: "decision", booking_id: id } });
     if (error) throw new Error("Kunde inte skicka e-post: " + error.message);
   },
+  async sendReminder(id) {
+    const { error } = await (await client()).functions.invoke("notify", { body: { type: "reminder", booking_id: id } });
+    if (error) throw new Error("Kunde inte skicka påminnelsen: " + error.message);
+  },
+  async listLog() {
+    return check(await (await client()).from("cabin_log").select("*").order("created_at", { ascending: false }).limit(300));
+  },
+  async addLog(e) { return check(await (await client()).from("cabin_log").insert(e).select().single()); },
+  async updateLog(id, patch) { return check(await (await client()).from("cabin_log").update(patch).eq("id", id).select().single()); },
+  async deleteLog(id) { check(await (await client()).from("cabin_log").delete().eq("id", id)); },
+  async listGuestbookAll() {
+    return check(await (await client()).from("guestbook").select("*").order("created_at", { ascending: false }));
+  },
+  async updateGuestbook(id, patch) { check(await (await client()).from("guestbook").update(patch).eq("id", id)); },
+  async deleteGuestbook(id) { check(await (await client()).from("guestbook").delete().eq("id", id)); },
   async listAdmins() { return check(await (await client()).from("admins").select("*").order("created_at")); },
   async saveAdmin(a) { return check(await (await client()).from("admins").upsert(a).select().single()); },
   async removeAdmin(email) { check(await (await client()).from("admins").delete().eq("email", email)); },
@@ -69,7 +94,7 @@ const real = {
 };
 
 // ------------------------------------------------------------------ demo
-const KEY = "stugan-demo-v1";
+const KEY = "stugan-demo-v2";
 function demoDb() {
   try {
     const raw = localStorage.getItem(KEY);
@@ -97,7 +122,25 @@ function demoDb() {
       wifi_name: "Stugan", wifi_password: "demo-losen",
       parking: "Parkera på grusplanen ovanför stugan.",
       other: "Tänk på att stänga grinden efter er.",
+      winter: "Huvudkranen för vattnet sitter i pumprummet bakom bastun. Plogbilen kommer oftast vid 7 – parkera inte i vändplanen.",
+      summer: "Nyckeln till båtlåset hänger på kroken i hallen.",
     },
+    log: [
+      { id: crypto.randomUUID(), created_at: new Date(Date.now() - 3 * 864e5).toISOString(), source: "guest", kind: "issue",
+        author: "Familjen Holm", text: "Glödlampan i badrummet är trasig och diskmedlet är slut.", public: false, resolved_at: null },
+      { id: crypto.randomUUID(), created_at: new Date(Date.now() - 6 * 864e5).toISOString(), source: "admin", kind: "issue",
+        author: "demo@exempel.se", text: "Bastuaggregatet krånglar – använd vedeldade bastun tills vidare.", public: true, resolved_at: null },
+      { id: crypto.randomUUID(), created_at: new Date(Date.now() - 4 * 864e5).toISOString(), source: "guest", kind: "checkout",
+        author: "Familjen Holm", text: "Utcheckad enligt checklistan – inget att anmärka.", public: false, resolved_at: null },
+      { id: crypto.randomUUID(), created_at: new Date(Date.now() - 20 * 864e5).toISOString(), source: "admin", kind: "cleaning",
+        author: "demo@exempel.se", text: "Storstädat, bytt brandvarnarbatterier och fyllt på ved.", public: false, resolved_at: null },
+    ],
+    guestbook: [
+      { id: crypto.randomUUID(), created_at: new Date(Date.now() - 4 * 864e5).toISOString(), name: "Familjen Holm",
+        text: "Tack för en magisk vecka! Barnen fick sin första abborre och vi grillade varje kväll vid eldplatsen.", hidden: false },
+      { id: crypto.randomUUID(), created_at: new Date(Date.now() - 40 * 864e5).toISOString(), name: "Lisa",
+        text: "Så fridfullt. Bastu och dopp i sjön – bättre blir det inte.", hidden: false },
+    ],
   };
   localStorage.setItem(KEY, JSON.stringify(db));
   return db;
@@ -127,8 +170,27 @@ const demo = {
     const db = demoDb();
     const b = db.bookings.find((x) => x.token === token);
     if (!b) return null;
+    const approved = b.status === "approved";
     return { ...b, contacts: db.admins.filter((a) => a.phone).map(({ name, phone }) => ({ name, phone })),
-             private: b.status === "approved" ? db.private : null };
+             private: approved ? db.private : null,
+             notices: approved ? db.log.filter((l) => l.public && !l.resolved_at).map(({ text, created_at }) => ({ text, created_at })) : null,
+             checked_out: db.log.some((l) => l.booking_id === b.id && l.kind === "checkout") };
+  },
+  async guestPost(token, kind, text) {
+    await wait();
+    const db = demoDb();
+    const b = db.bookings.find((x) => x.token === token);
+    if (!b || b.status !== "approved") throw new Error("Det går bara att skriva här när bokningen är godkänd");
+    text = (text ?? "").trim() || (kind === "checkout" ? "Utcheckad enligt checklistan – inget att anmärka." : "");
+    if (!text) throw new Error("Skriv något först");
+    const base = { id: crypto.randomUUID(), created_at: new Date().toISOString(), booking_id: b.id };
+    if (kind === "guestbook") db.guestbook.unshift({ ...base, name: b.name.split(" ")[0], text, hidden: false });
+    else db.log.unshift({ ...base, source: "guest", kind, author: b.name, text, public: false, resolved_at: null });
+    save(db);
+    return base.id;
+  },
+  async getGuestbook(limit = 20) {
+    return demoDb().guestbook.filter((g) => !g.hidden).slice(0, limit).map(({ name, text, created_at }) => ({ name, text, created_at }));
   },
   async session() { return { user: { email: "demo@exempel.se" } }; },
   async onAuth() {},
@@ -153,6 +215,18 @@ const demo = {
   },
   async deleteBooking(id) { const db = demoDb(); db.bookings = db.bookings.filter((x) => x.id !== id); save(db); },
   async notifyDecision() { /* inget mejl i demoläge */ },
+  async sendReminder(id) { await this.updateBooking(id, { reminder_sent_at: new Date().toISOString() }); },
+  async listLog() { return demoDb().log; },
+  async addLog(e) {
+    const db = demoDb();
+    const n = { id: crypto.randomUUID(), created_at: new Date().toISOString(), resolved_at: null, public: false, ...e };
+    db.log.unshift(n); save(db); return n;
+  },
+  async updateLog(id, patch) { const db = demoDb(); Object.assign(db.log.find((x) => x.id === id), patch); save(db); },
+  async deleteLog(id) { const db = demoDb(); db.log = db.log.filter((x) => x.id !== id); save(db); },
+  async listGuestbookAll() { return demoDb().guestbook; },
+  async updateGuestbook(id, patch) { const db = demoDb(); Object.assign(db.guestbook.find((x) => x.id === id), patch); save(db); },
+  async deleteGuestbook(id) { const db = demoDb(); db.guestbook = db.guestbook.filter((x) => x.id !== id); save(db); },
   async listAdmins() { return demoDb().admins; },
   async saveAdmin(a) {
     const db = demoDb();

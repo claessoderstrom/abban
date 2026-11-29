@@ -63,6 +63,8 @@ do $$ begin
     where (status = 'approved');
 exception when duplicate_object or duplicate_table then null; end $$;
 
+alter table public.bookings add column if not exists reminder_sent_at timestamptz;
+
 create index if not exists bookings_dates_idx on public.bookings (start_date, end_date);
 
 -- ---------------------------------------------------------------------
@@ -78,12 +80,47 @@ create table if not exists public.private_info (
 insert into public.private_info (id, data) values (1, '{}'::jsonb) on conflict do nothing;
 
 -- ---------------------------------------------------------------------
+-- Stuglogg: felanmälningar, utcheckningar, städning och anteckningar.
+--   kind:   issue = något behöver fixas, checkout = gäst har checkat ut,
+--           cleaning = städat/fixat, note = övrig anteckning
+--   public: visas för gäster som "Bra att veta just nu" tills den är åtgärdad
+-- ---------------------------------------------------------------------
+create table if not exists public.cabin_log (
+  id           uuid primary key default gen_random_uuid(),
+  created_at   timestamptz not null default now(),
+  booking_id   uuid references public.bookings (id) on delete set null,
+  author       text,
+  source       text not null default 'admin' check (source in ('admin', 'guest')),
+  kind         text not null default 'note' check (kind in ('issue', 'checkout', 'cleaning', 'note')),
+  text         text not null,
+  public       boolean not null default false,
+  resolved_at  timestamptz,
+  resolved_by  text,
+  notified_at  timestamptz
+);
+create index if not exists cabin_log_created_idx on public.cabin_log (created_at desc);
+
+-- ---------------------------------------------------------------------
+-- Gästbok. Inlägg kan döljas av admins.
+-- ---------------------------------------------------------------------
+create table if not exists public.guestbook (
+  id          uuid primary key default gen_random_uuid(),
+  created_at  timestamptz not null default now(),
+  booking_id  uuid references public.bookings (id) on delete set null,
+  name        text not null,
+  text        text not null,
+  hidden      boolean not null default false
+);
+
+-- ---------------------------------------------------------------------
 -- Row Level Security: bara admins kommer åt tabellerna direkt.
 -- Allmänheten går via funktionerna längre ner.
 -- ---------------------------------------------------------------------
 alter table public.admins       enable row level security;
 alter table public.bookings     enable row level security;
 alter table public.private_info enable row level security;
+alter table public.cabin_log    enable row level security;
+alter table public.guestbook    enable row level security;
 
 drop policy if exists admins_rw on public.admins;
 create policy admins_rw on public.admins
@@ -95,6 +132,14 @@ create policy bookings_rw on public.bookings
 
 drop policy if exists private_rw on public.private_info;
 create policy private_rw on public.private_info
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists cabin_log_rw on public.cabin_log;
+create policy cabin_log_rw on public.cabin_log
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists guestbook_rw on public.guestbook;
+create policy guestbook_rw on public.guestbook
   for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 -- Sista admin får inte tas bort (så ni inte låser ute er själva).
@@ -196,10 +241,66 @@ as $$
     'private',    case when b.status = 'approved'
                         and b.end_date >= current_date - 2
                        then (select p.data from public.private_info p where p.id = 1)
-                  end
+                  end,
+    'notices',    case when b.status = 'approved' then
+                    (select coalesce(jsonb_agg(jsonb_build_object('text', l.text, 'created_at', l.created_at)
+                                               order by l.created_at desc), '[]'::jsonb)
+                     from public.cabin_log l where l.public and l.resolved_at is null)
+                  end,
+    'checked_out', exists (select 1 from public.cabin_log l where l.booking_id = b.id and l.kind = 'checkout')
   )
   from public.bookings b
   where b.token = p_token;
+$$;
+
+-- Gäst skriver i gästboken, felanmäler eller meddelar utcheckning.
+-- Kräver godkänd bokning och gäller från dagen före ankomst till 30 dagar efter.
+create or replace function public.guest_post(p_token uuid, p_kind text, p_text text)
+returns uuid
+language plpgsql security definer set search_path = public
+as $$
+declare
+  b    public.bookings;
+  v_id uuid;
+  v_text text := left(trim(coalesce(p_text, '')), 2000);
+begin
+  select * into b from public.bookings where token = p_token;
+  if not found or b.status <> 'approved' then
+    raise exception 'Det går bara att skriva här när bokningen är godkänd';
+  end if;
+  if current_date < b.start_date - 1 or current_date > b.end_date + 30 then
+    raise exception 'Det går att skriva här från dagen före ankomst till en månad efter vistelsen';
+  end if;
+  if p_kind = 'checkout' and v_text = '' then
+    v_text := 'Utcheckad enligt checklistan – inget att anmärka.';
+  end if;
+  if v_text = '' then
+    raise exception 'Skriv något först';
+  end if;
+  if (select count(*) from public.cabin_log where booking_id = b.id and created_at > now() - interval '1 day')
+   + (select count(*) from public.guestbook where booking_id = b.id and created_at > now() - interval '1 day') >= 15 then
+    raise exception 'Många meddelanden idag – kontakta oss gärna direkt istället';
+  end if;
+
+  if p_kind = 'guestbook' then
+    insert into public.guestbook (booking_id, name, text)
+    values (b.id, split_part(b.name, ' ', 1), v_text) returning id into v_id;
+  elsif p_kind in ('issue', 'checkout') then
+    insert into public.cabin_log (booking_id, author, source, kind, text)
+    values (b.id, b.name, 'guest', p_kind, v_text) returning id into v_id;
+  else
+    raise exception 'Okänd typ';
+  end if;
+  return v_id;
+end $$;
+
+-- Gästboken (synliga inlägg) – visas på startsidan och gästsidan.
+create or replace function public.get_guestbook(p_limit int default 20)
+returns table (name text, text text, created_at timestamptz)
+language sql stable security definer set search_path = public
+as $$
+  select g.name, g.text, g.created_at from public.guestbook g
+  where not g.hidden order by g.created_at desc limit least(greatest(p_limit, 1), 50);
 $$;
 
 revoke all on function public.get_calendar(date, date) from public;
@@ -209,6 +310,10 @@ grant execute on function public.get_calendar(date, date) to anon, authenticated
 grant execute on function public.request_booking(date, date, text, text, text, int, text) to anon, authenticated;
 grant execute on function public.get_guest_booking(uuid) to anon, authenticated;
 grant execute on function public.is_admin() to anon, authenticated;
+revoke all on function public.guest_post(uuid, text, text) from public;
+revoke all on function public.get_guestbook(int) from public;
+grant execute on function public.guest_post(uuid, text, text) to anon, authenticated;
+grant execute on function public.get_guestbook(int) to anon, authenticated;
 
 -- =====================================================================
 --  FÖRSTA ADMIN – byt till din egen e-post och kör (en gång):

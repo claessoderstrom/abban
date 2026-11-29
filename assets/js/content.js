@@ -10,7 +10,7 @@
 
 export const CABIN = {
   name: "Stugan i Aborrberg",
-  tagline: "Fjällnära sjöstuga med eldplats, båt och midnattssol", // ✏️
+  tagline: "Sjöstuga längs E12 – nära Hemavan, Tärnaby och fjället", // ✏️
   address: "Kroksjöstrand 111",
   area: "Aborrberg",
   // Koordinater för väder och karta. Högerklicka på stugan i Google Maps
@@ -52,6 +52,20 @@ export const RULES = [
   "Släck, stäng och lås – se utcheckningslistan.",
 ];
 
+// ---------------------------------------------------------------------
+// SÄSONGER – styr vilka instruktioner gästen ser, utifrån ankomstdatum.
+// Ändrar ni vintermånaderna: sätt även WINTER_MONTHS i Supabase
+// (se README) så att påminnelsemejlen följer samma indelning.  // ✏️
+// ---------------------------------------------------------------------
+export const SEASONS = {
+  winterMonths: [11, 12, 1, 2, 3, 4], // november–april
+  winter: { label: "Vinter", emoji: "❄️", intro: "Vintervistelse – räkna med snö, kyla och mörka eftermiddagar. Instruktionerna nedan är anpassade efter det." },
+  summer: { label: "Sommar", emoji: "☀️", intro: "Sommarvistelse – ljusa kvällar, båt, bad och mygg. Instruktionerna nedan är anpassade efter det." },
+};
+
+// I listorna nedan kan varje rad ha  season: "winter"  eller  season: "summer".
+// Rader utan season visas alltid.
+
 // "Så fungerar stugan" – visas på gästsidan. Fritt antal avsnitt.  // ✏️
 export const GUIDE = [
   {
@@ -60,9 +74,18 @@ export const GUIDE = [
 Slå på huvudströmmen i elcentralen i hallen och sätt värmen på önskad temperatur.`,
   },
   {
-    icon: "drop", title: "Vatten",
-    body: `Vattnet slås på med kranen under diskbänken. Låt det rinna en stund första gången.
-Vintertid: läs lappen i köket om hur vattnet töms när ni åker.`,
+    icon: "snow", title: "Vinterankomst", season: "winter",
+    body: `Vägen sista biten kan vara snöig – ha gärna en spade i bilen. Snöskyffeln står vid trappan.
+Det tar några timmar innan stugan blir riktigt varm: elda i kaminen direkt och stäng dörrar mellan rummen.`,
+  },
+  {
+    icon: "drop", title: "Vatten", season: "summer",
+    body: `Vattnet slås på med kranen under diskbänken. Låt det rinna en stund första gången.`,
+  },
+  {
+    icon: "drop", title: "Vatten vintertid", season: "winter",
+    body: `Vattnet är avstängt och tömt för att inte frysa. Följ instruktionen på lappen i köket för att sätta på det.
+Viktigt: vattnet ska tömmas igen när ni åker – se utcheckningslistan.`,
   },
   {
     icon: "flame", title: "Värme & kamin",
@@ -74,12 +97,17 @@ Kaminen: öppna spjället helt innan du tänder, stäng det först när glöden 
     body: `Bastun slås på med reglaget utanför dörren och tar cirka 45 minuter att bli varm. Stäng av efter användning.`,
   },
   {
-    icon: "boat", title: "Båt & fiske",
+    icon: "boat", title: "Båt & fiske", season: "summer",
     body: `Roddbåten ligger vid stranden, åror och flytvästar finns i förrådet. Dra upp båten och vänd den efter användning.
 Fiskekort krävs för de flesta vatten – köp enkelt via iFiske.se.`,
   },
   {
-    icon: "fire", title: "Eldplatsen",
+    icon: "snow", title: "Isen & pimpelfiske", season: "winter",
+    body: `Gå aldrig ut på isen ensam och ha alltid isdubbar runt halsen. Isen är svagast vid in- och utlopp.
+Pimpelspön och isborr finns i förrådet. Fiskekort via iFiske.se.`,
+  },
+  {
+    icon: "fire", title: "Eldplatsen", season: "summer",
     body: `Eldplatsen ligger på kullen mellan stugan och sjön. Ha alltid en hink vatten bredvid och släck ordentligt.
 Kontrollera alltid att det inte är eldningsförbud.`,
   },
@@ -104,27 +132,83 @@ export const CHECKOUT = [
   "Släck kaminen och kontrollera att glöden är helt borta",
   "Stäng av bastu, spis och lampor",
   "Vrid ner elementen till frostvakt",
-  "Dra upp och vänd båten",
+  { text: "Dra upp och vänd båten, lägg in åror och flytvästar", season: "summer" },
+  { text: "Stäng av och töm vattnet enligt lappen i köket", season: "winter" },
+  { text: "Ställ in blöta kläder och skor så inget fryser fast", season: "winter" },
+  { text: "Skotta trappan så nästa gäst kommer in", season: "winter" },
   "Stäng och lås fönster och dörrar – lämna nyckeln enligt instruktion",
 ];
 
 // Packlista som tips.  // ✏️
 export const PACKING = [
   "Lakan, örngott och handdukar",
-  "Myggmedel (juni–augusti)",
   "Ficklampa / pannlampa",
   "Mat för första dygnet – närmaste butik kan ligga en bit bort",
   "Kläder i lager – vädret skiftar snabbt i fjällen",
-  "Badkläder och bastuhandduk",
+  "Bastuhandduk",
+  { text: "Myggmedel och myggnät", season: "summer" },
+  { text: "Badkläder", season: "summer" },
+  { text: "Varma kläder, mössa, vantar och ullunderställ", season: "winter" },
+  { text: "Snöspade och startkablar i bilen", season: "winter" },
+  { text: "Isdubbar om ni ska ut på isen", season: "winter" },
+  { text: "Skidor / pulka", season: "winter" },
 ];
 
-// Närområdet. Kategori styr ikonen: nature, food, shop, ski, culture, health, fuel  // ✏️
+// Närområdet. Kategori styr ikonen: nature, food, shop, ski, culture, health, fuel, alert  // ✏️
+// link: valfri länk till mer info.
+// season: "winter"/"summer" gör att tipset bara visas den säsongen.
 // Fyll gärna på med era bästa tips!
 export const PLACES = [
-  { cat: "nature", name: "Eldplatsen ovanför sjön", text: "Vår egen favorit en sommarkväll – se bilden högst upp.", distance: "Vid stugan" },
-  { cat: "nature", name: "Fiske i sjön", text: "Abborre och gädda från båten. Fiskekort via iFiske.se.", distance: "Vid stugan" },
-  { cat: "nature", name: "Bärskogen", text: "Blåbär från slutet av juli, hjortron på myrarna i augusti.", distance: "Runt stugan" },
-  { cat: "ski", name: "Skidbacke / längdspår", text: "Lägg till närmaste backe och spår här.", distance: "" },
+  // --- vid stugan
+  { cat: "nature", season: "summer", name: "Eldplatsen ovanför sjön", text: "Vår egen favorit en sommarkväll – se bilden högst upp.", distance: "Vid stugan" },
+  { cat: "nature", season: "summer", name: "Fiske i sjön", text: "Abborre och gädda från båten. Fiskekort via iFiske.se.", distance: "Vid stugan", link: "https://www.ifiske.se" },
+  { cat: "nature", season: "summer", name: "Bärskogen", text: "Blåbär från slutet av juli, hjortron på myrarna i augusti.", distance: "Runt stugan" },
+
+  // --- Hemavan & Tärnaby (uppför E12)
+  { cat: "nature", season: "summer", name: "Hemavan – Kungsledens början",
+    text: "Kungsleden startar i Hemavan och går in i Vindelfjällens naturreservat. Parkera vid Naturum Vindelfjällen/Fjällparken, eller ta Hemavan Gondol upp och kliv på leden högre upp.",
+    distance: "Hemavan, längs E12", link: "https://hemavan.nu/en/see-and-do-summer/hiking/the-kings-trail/" },
+  { cat: "culture", season: "summer", name: "Naturum Vindelfjällen",
+    text: "Besökscentrum i Hemavan med utställning om fjällen. Här köper du också märket Summer Summits.",
+    distance: "Hemavan" },
+  { cat: "nature", season: "summer", name: "Tärnaby – Laxfjället & Tärnaleden",
+    text: "Laxfjället är en populär tur som är skyltad från centrum. Tärnaleden (ca 7,5 km) går från Tärnaby Fjällhotell och ansluter till Kungsleden.",
+    distance: "Tärnaby, längs E12", link: "https://naturkartan.se/sv/hemavantarnaby/tarnaleden" },
+  { cat: "nature", season: "summer", name: "Drottningleden",
+    text: "En relativt lättgången led mellan Laisaliden och Hemavan – bra dagstur med barn.",
+    distance: "Tärnaby–Hemavan" },
+  { cat: "ski", season: "winter", name: "Hemavan & Tärnaby – utförsåkning",
+    text: "Två av Västerbottens största skidorter med backar för alla nivåer, längdspår och skidskolor.",
+    distance: "Längs E12", link: "https://hemavan.nu" },
+  { cat: "ski", season: "winter", name: "Turåkning kring Hemavan",
+    text: "Norra Storfjället och Syterskalet är klassiska turområden. Liftar och gondol gör det lätt att komma upp på fjället – åk med guide om du är ovan.",
+    distance: "Hemavan" },
+
+  // --- Kittelfjäll
+  { cat: "ski", season: "winter", name: "Kittelfjäll – offpist & toppturer",
+    text: "Legendarisk för offpist på det branta Kittelfjället (1 225 m). Guidade toppturer och heliski kan bokas, med säsong för guidade turer januari–maj.",
+    distance: "Ca 9 mil nordväst om Vilhelmina", link: "https://kittelfjall.com/en/winter-kittelfjall" },
+  { cat: "nature", season: "summer", name: "Kittelfjäll – vandring",
+    text: "Leden mellan Kittelfjäll och Grönfjäll är lättgången genom skog med fina vyer. Hela slingan är runt 3 mil. STF Kittelfjäll Värdshus finns i byn.",
+    distance: "Kittelfjäll", link: "https://www.naturkartan.se/en/vasterbottens-lan/kittelfjallet" },
+
+  // --- Borgafjäll
+  { cat: "ski", season: "winter", name: "Borgafjäll – skog- & offpiståkning",
+    text: "Liten anläggning som är mest känd för fin skogsåkning och offpist. Lapplandsleden startar här och vinterleden är märkt med röda kryss.",
+    distance: "Dorotea kommun", link: "https://www.naturkartan.se/en/vasterbottens-lan/borgafjallbackarna" },
+  { cat: "nature", name: "Norra Borgafjällen",
+    text: "Vägfritt naturreservat norr om Borgafjäll med leder för vandring, skidåkning och skoter. Klöverfjället har fin utsikt från toppen.",
+    distance: "Borgafjäll", link: "https://www.lansstyrelsen.se/vasterbotten/besoksmal/naturreservat/norra-borgafjallen.html" },
+  { cat: "nature", name: "Lapplandsleden",
+    text: "Ca 19 mil lång vandrings- och skidled mellan Borgafjäll och Hemavan. Perfekt att plocka en etapp av.",
+    distance: "Borgafjäll–Hemavan", link: "https://www.lansstyrelsen.se/vasterbotten/besoksmal/vandringsleder/lapplandsleden.html" },
+
+  // --- säkerhet för turåkare
+  { cat: "alert", season: "winter", name: "Innan du åker topptur",
+    text: "Kolla lavinprognosen, bär sändare, spade och sond och åk aldrig ensam. Ovan? Boka guide på orten.",
+    distance: "", link: "https://lavinprognoser.se" },
+
+  // --- service ✏️
   { cat: "shop", name: "Närmaste matbutik", text: "Lägg till namn och öppettider.", distance: "" },
   { cat: "fuel", name: "Bensinstation", text: "Lägg till närmaste mack.", distance: "" },
   { cat: "health", name: "Vårdcentral / apotek", text: "Lägg till närmaste vårdcentral. Vid akut fara: ring 112.", distance: "" },

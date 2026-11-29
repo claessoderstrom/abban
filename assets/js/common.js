@@ -19,6 +19,13 @@ export const fmtRange = (a, b) => {
 };
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+// ------------------------------------------------------------ säsong
+export const seasonOf = (dateStr, winterMonths) => winterMonths.includes(parse(dateStr).getMonth() + 1) ? "winter" : "summer";
+// Listor kan blanda strängar och {text|..., season}. Returnerar poster för säsongen.
+export const forSeason = (list, season) =>
+  list.map((x) => typeof x === "string" ? { text: x } : x).filter((x) => !x.season || x.season === season);
+export const timeAgo = (ts) => new Date(ts).toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric" });
+
 // ------------------------------------------------------------ DOM
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -82,6 +89,13 @@ const P = {
   out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v.01"/><path d="M14 20h.01"/><path d="M17 20h4v-3"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  snow: '<path d="M12 2v20"/><path d="m4.9 4.9 14.2 14.2"/><path d="M2 12h20"/><path d="m19.1 4.9-14.2 14.2"/><path d="m9 4 3 2 3-2"/><path d="m9 20 3-2 3 2"/><path d="m4 9 2 3-2 3"/><path d="m20 9-2 3 2 3"/>',
+  clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h6"/>',
+  book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M9 7h7"/>',
+  alert: '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  broom: '<path d="m13 11 9-9"/><path d="M14.6 12.6a2 2 0 0 0-2.8-2.8l-1.1 1.1 2.8 2.8z"/><path d="M10.7 10.9 4 17.6c-.8.8-1.4 2.6-.8 3.2.6.6 2.4 0 3.2-.8l6.7-6.7"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
 };
 export const icon = (name, cls = "") =>
