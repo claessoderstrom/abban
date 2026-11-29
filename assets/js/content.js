@@ -9,10 +9,10 @@
 // =====================================================================
 
 export const CABIN = {
-  name: "Stugan i Aborrberg",
+  name: "Stugan i Abborrberg",
   tagline: "Sjöstuga längs E12 – nära Hemavan, Tärnaby och fjället", // ✏️
   address: "Kroksjöstrand 111",
-  area: "Aborrberg",
+  area: "Abborrberg",
   // Koordinater för väder och karta. Högerklicka på stugan i Google Maps
   // och klicka på siffrorna för att kopiera dem.  // ✏️
   lat: null, // t.ex. 64.1234

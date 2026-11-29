@@ -26,15 +26,15 @@ Deno.serve(async (req) => {
 
   const now = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   const lines = [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Stugan i Aborrberg//Bokningar//SV",
-    "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Stugan i Aborrberg",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Stugan i Abborrberg//Bokningar//SV",
+    "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Stugan i Abborrberg",
     "X-PUBLISHED-TTL:PT1H",
   ];
   for (const b of data ?? []) {
     const pending = b.status === "pending";
     lines.push(
       "BEGIN:VEVENT",
-      `UID:${b.id}@stugan-aborrberg`,
+      `UID:${b.id}@stugan-abborrberg`,
       `DTSTAMP:${now}`,
       `DTSTART;VALUE=DATE:${d(b.start_date)}`,
       `DTEND;VALUE=DATE:${d(b.end_date)}`,

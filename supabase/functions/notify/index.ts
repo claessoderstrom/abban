@@ -20,12 +20,12 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
-const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "Stugan i Aborrberg <onboarding@resend.dev>";
+const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "Stugan i Abborrberg <onboarding@resend.dev>";
 const SITE_URL = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
 const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? "";
 const WINTER = (Deno.env.get("WINTER_MONTHS") ?? "11,12,1,2,3,4").split(",").map(Number);
 const CHECK_IN = Deno.env.get("CHECK_IN") ?? "15:00";
-const CABIN = "Stugan i Aborrberg";
+const CABIN = "Stugan i Abborrberg";
 const ADDRESS = "Kroksjöstrand 111";
 
 const cors = {

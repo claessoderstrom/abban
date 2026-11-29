@@ -1,5 +1,5 @@
 -- =====================================================================
---  Stugan i Aborrberg – databasschema för Supabase
+--  Stugan i Abborrberg – databasschema för Supabase
 --  Kör hela filen i Supabase: SQL Editor → New query → Run.
 --  Filen går att köra flera gånger (idempotent).
 -- =====================================================================

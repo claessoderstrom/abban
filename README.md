@@ -1,4 +1,4 @@
-# Stugan i Aborrberg – bokning & stugguide
+# Stugan i Abborrberg – bokning & stugguide
 
 Bokningssida för stugan på Kroksjöstrand 111. Statisk sajt på **GitHub Pages**. Databas, inloggning och e-post sköts av **Supabase** (gratisnivån räcker), och mejlen skickas via **Resend** (gratis upp till 3 000 mejl/månad).
 
@@ -51,7 +51,7 @@ Två godkända bokningar kan aldrig överlappa. Det spärras i databasen. Byte s
    supabase link --project-ref <ditt-projekt-id>
    ```
    ```bash
-   supabase secrets set RESEND_API_KEY=re_xxx MAIL_FROM="Stugan i Aborrberg <stugan@er-doman.se>" SITE_URL=https://<namn>.github.io/<repo> CALENDAR_KEY=<lång-slumpsträng> CRON_SECRET=<annan-lång-slumpsträng>
+   supabase secrets set RESEND_API_KEY=re_xxx MAIL_FROM="Stugan i Abborrberg <stugan@er-doman.se>" SITE_URL=https://<namn>.github.io/<repo> CALENDAR_KEY=<lång-slumpsträng> CRON_SECRET=<annan-lång-slumpsträng>
    ```
    ```bash
    supabase functions deploy notify --no-verify-jwt
