@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stugan i Aborrberg</title>
+  <meta name="description" content="Boka vår stuga i Aborrberg – Kroksjöstrand 111. Sjöutsikt, eldplats, båt och fjällnära natur.">
+  <meta property="og:title" content="Stugan i Aborrberg">
+  <meta property="og:description" content="Sjöutsikt, eldplats, båt och fjällnära natur. Se lediga datum och skicka en förfrågan.">
+  <meta property="og:image" content="assets/img/eldplats.webp">
+  <meta name="theme-color" content="#2f4a3a">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232f4a3a'/><path d='M7 24 16 9l9 15z' fill='%23e9a63b'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+  <section class="hero">
+  <header class="topbar">
+      <div class="wrap">
+        <a class="brand" href="./"><span class="dot"></span><span data-cabin="name">Stugan i Aborrberg</span></a>
+        <nav>
+          <a href="#stugan">Stugan</a>
+          <a href="#boka" class="cta-link">Boka</a>
+          <a href="admin.html">Ägare</a>
+        </nav>
+      </div>
+    </header>
+    <img src="assets/img/eldplats.webp" alt="Grillkväll vid eldplatsen ovanför sjön i kvällssol" fetchpriority="high">
+    <div class="wrap">
+      <h1 data-cabin="name">Stugan i Aborrberg</h1>
+      <p data-cabin="tagline"></p>
+      <div class="addr" id="addr"></div>
+      <div class="hero-actions">
+        <a class="btn" href="#boka">Se lediga datum</a>
+        <a class="btn btn-light" href="#stugan">Om stugan</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="stugan">
+    <div class="wrap intro">
+      <div>
+        <div class="eyebrow">Välkommen</div>
+        <h2>En plats för långa kvällar vid sjön</h2>
+        <div id="intro"></div>
+        <div class="facts" id="facts"></div>
+      </div>
+      <div class="mosaic" id="mosaic"></div>
+    </div>
+  </section>
+
+  <section id="boka" class="booking-sec">
+    <div class="wrap">
+      <div class="eyebrow">Bokning</div>
+      <h2>Välj datum och skicka en förfrågan</h2>
+      <p class="muted" style="max-width:60ch">Klicka på ankomstdag och sedan på avresedag. Alla förfrågningar godkänns av någon av oss ägare – du får besked via e-post.</p>
+      <div class="booking">
+        <div class="card">
+          <div id="cal"></div>
+          <div class="legend">
+            <span><i></i>Ledigt</span>
+            <span><i class="l-pending"></i>Förfrågan pågår</span>
+            <span><i class="l-busy"></i>Bokat</span>
+            <span><i class="l-sel"></i>Ditt val</span>
+          </div>
+        </div>
+
+        <div class="card" id="formCard">
+          <form class="form" id="form" novalidate>
+            <div class="picked empty" id="picked">Välj datum i kalendern</div>
+            <label>Namn<input name="name" required autocomplete="name"></label>
+            <div class="row-2">
+              <label>E-post<input name="email" type="email" required autocomplete="email"></label>
+              <label>Telefon<input name="phone" type="tel" autocomplete="tel"></label>
+            </div>
+            <label>Antal personer<select name="guests" id="guests"></select></label>
+            <label>Meddelande till oss <textarea name="message" placeholder="Berätta gärna vilka ni är och om ni har några frågor"></textarea></label>
+            <details class="rules"><summary>Läs husreglerna</summary><ul id="rules"></ul></details>
+            <label class="check"><input type="checkbox" name="accept" required><span>Jag har läst och godkänner husreglerna</span></label>
+            <button class="btn" type="submit" id="submit" disabled>Skicka förfrågan</button>
+            <p class="small muted" style="margin:0">Dina uppgifter används bara för bokningen och syns endast för oss ägare.</p>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <img src="assets/img/sjon.webp" alt="" loading="lazy">
+    <div class="wrap"><blockquote>”Ljusa nätter, blank sjö och knastret från elden.”</blockquote></div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <span><span data-cabin="name">Stugan i Aborrberg</span> · <span data-cabin="address"></span></span>
+      <a href="admin.html">Inloggning för ägare</a>
+    </div>
+  </footer>
+
+  <script type="module" src="assets/js/booking.js"></script>
+</body>
+</html>
