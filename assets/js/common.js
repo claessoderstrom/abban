@@ -155,8 +155,8 @@ export function downloadIcs({ start_date, end_date, title, description, location
 // En natt d är upptagen om start_date <= d < end_date.
 // Väljer man ett intervall räknas nätterna start..end-1.
 export class Calendar {
-  constructor(el, { months = 2, selectable = false, onSelect, onDayClick, loader, showLabels = false } = {}) {
-    Object.assign(this, { el, months, selectable, onSelect, onDayClick, loader, showLabels });
+  constructor(el, { months = 2, selectable = false, onSelect, onDayClick, onNavigate, loader, showLabels = false } = {}) {
+    Object.assign(this, { el, months, selectable, onSelect, onDayClick, onNavigate, loader, showLabels });
     const t = new Date();
     this.cursor = new Date(t.getFullYear(), t.getMonth(), 1);
     this.bookings = [];
@@ -180,7 +180,15 @@ export class Calendar {
     this.el.removeAttribute("aria-busy");
     this.paint();
   }
-  shift(n) { this.cursor = new Date(this.cursor.getFullYear(), this.cursor.getMonth() + n, 1); this.load(); }
+  shift(n) { this.goTo(new Date(this.cursor.getFullYear(), this.cursor.getMonth() + n, 1)); }
+  goTo(date) {
+    const t = new Date();
+    let d = new Date(date.getFullYear(), date.getMonth(), 1);
+    if (this.selectable && d < new Date(t.getFullYear(), t.getMonth(), 1)) d = new Date(t.getFullYear(), t.getMonth(), 1);
+    this.cursor = d;
+    this.onNavigate?.(this.rangeFrom);
+    this.load();
+  }
   nightState(d) {
     let st = null;
     for (const b of this.bookings) if (b.start_date <= d && d < b.end_date) { if (b.status === "busy") return b; st = b; }

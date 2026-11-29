@@ -72,6 +72,25 @@ Två godkända bokningar kan aldrig överlappa. Det spärras i databasen. Byte s
 - **Hemlig info** som dörrkod, wifi och parkering läggs in i admin under fliken *Stuginfo*. Den hamnar aldrig i repot.
 - **Bilder** läggs i `assets/img/` och listas i `CABIN.photos`.
 
+## Årstidsteman (färger och bilder)
+Sidan har fyra färgteman: **vinter** (snö, blå timme och norrsken-grönt), **vårvinter** (sol på skaren och klarblå himmel), **sommar** (kvällssol och Aperol) och **höst** (ruska och rönnbär). Alla finns i ljust och mörkt läge.
+- **Startsidan:** temat följer dagens datum. Det byter sedan till den årstid besökaren bläddrar till i kalendern, eller väljer med knapparna ovanför den. När ett ankomstdatum är valt följer temat det.
+- **Gästsidan:** temat följer bokningens ankomstdatum.
+- **Admin:** temat följer dagens datum.
+- **Förhandsgranska** ett tema med `?tema=winter`, `spring`, `summer` eller `autumn` i adressen.
+- **Månader:** vilka månader som hör till vilken årstid ställs in i `assets/js/season-boot.js`.
+- **Texter och bilder:** slogan, citat och bilder per årstid ställs in i `SEASON_THEMES` i `content.js`.
+
+Årstidsbilderna ligger i `assets/img/`:
+
+| Fil | Används för |
+|---|---|
+| `vinter-fjall.webp` | Vinter: toppbild (fjällen i skymning) |
+| `vinter-solnedgang.webp` | Vinter och vårvinter: bildband (solnedgång över isen) |
+| `varvinter-fiske.webp` | Vårvinter: toppbild (fiske i vårfloden) |
+
+Saknas en fil visas en reservbild med årstidstoning, så sidan går aldrig sönder. JPG fungerar också om ni ändrar filändelsen i `content.js`. Det finns ingen höstbild än, så lägg gärna till en ruskabild.
+
 ## Säsonger
 Instruktioner, packlista, utcheckningslista och tips om närområdet kan märkas med `season: "winter"` eller `season: "summer"` i `content.js`. Gästen ser det som gäller för ankomstdatumet och kan byta med en knapp. Vintermånaderna sätts i `SEASONS.winterMonths` (standard november–april). Ändrar ni dem, sätt även `supabase secrets set WINTER_MONTHS=11,12,1,2,3,4` så att påminnelsemejlen följer samma indelning. Hemliga säsongstips, till exempel var huvudkranen sitter, läggs i *Stuginfo* i admin.
 

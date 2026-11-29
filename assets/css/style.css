@@ -23,6 +23,10 @@
   --ok: #3e7d57;
   --err: #b3392a;
   --shadow: 0 1px 2px rgb(31 43 37 / .06), 0 8px 24px rgb(31 43 37 / .08);
+  --bar: #2f4a3a;
+  --hero-tint: transparent;
+  --hero-blend: normal;
+  --hero-filter: none;
   --radius: 16px;
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -34,6 +38,7 @@
     --line: #34413a; --forest: #8fb39c; --forest-2: #a9c9b3; --lake: #8eaed0; --sun: #f0b85a;
     --aperol: #ee7046; --aperol-2: #f28a63; --on-accent: #1a120d; --busy: #4a4439; --busy-ink: #d8ccb6; --pending: #5c4a24;
     --ok: #79c296; --err: #f08a7a; --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .3);
+    --bar: #1d2e25;
     color-scheme: dark;
   }
 }
@@ -42,6 +47,7 @@
   --line: #34413a; --forest: #8fb39c; --forest-2: #a9c9b3; --lake: #8eaed0; --sun: #f0b85a;
   --aperol: #ee7046; --aperol-2: #f28a63; --on-accent: #1a120d; --busy: #4a4439; --busy-ink: #d8ccb6; --pending: #5c4a24;
   --ok: #79c296; --err: #f08a7a; --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .3);
+  --bar: #1d2e25;
   color-scheme: dark;
 }
 
@@ -71,7 +77,7 @@ section { padding: clamp(48px, 8vw, 96px) 0; }
 .topbar { position: absolute; inset: 0 0 auto; z-index: 5; color: #fff; }
 .topbar .wrap { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; gap: 16px; }
 .brand { font-family: var(--font-display); font-size: 1.15rem; color: inherit; text-decoration: none; display: flex; gap: .5em; align-items: center; }
-.brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 4px rgb(233 166 59 / .3); }
+.brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sun) 35%, transparent); }
 .topbar nav { display: flex; gap: 22px; font-size: .9rem; }
 .topbar nav a { color: inherit; text-decoration: none; opacity: .9; }
 .topbar nav a:hover { opacity: 1; text-decoration: underline; }
@@ -79,8 +85,8 @@ section { padding: clamp(48px, 8vw, 96px) 0; }
 
 /* ---------- hero ---------- */
 .hero { position: relative; min-height: min(92vh, 820px); display: grid; align-items: end; color: #fff; overflow: hidden; padding: 0; }
-.hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 60%; }
-.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(10 18 14 / .45) 0%, rgb(10 18 14 / 0) 30%, rgb(10 18 14 / .15) 55%, rgb(10 18 14 / .75) 100%); }
+.hero img { filter: var(--hero-filter); transition: filter .8s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 60%; }
+.hero::after { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgb(10 18 14 / .45) 0%, rgb(10 18 14 / 0) 30%, rgb(10 18 14 / .15) 55%, rgb(10 18 14 / .75) 100%); }
 .hero .wrap { position: relative; z-index: 2; padding-bottom: clamp(40px, 8vw, 88px); }
 .hero h1 { font-size: clamp(2.6rem, 7vw, 5.2rem); margin-bottom: .2em; text-shadow: 0 2px 30px rgb(0 0 0 / .3); }
 .hero p { font-size: clamp(1.05rem, 2vw, 1.3rem); max-width: 34ch; opacity: .95; }
@@ -91,9 +97,9 @@ section { padding: clamp(48px, 8vw, 96px) 0; }
 .btn {
   --b: var(--aperol); display: inline-flex; align-items: center; justify-content: center; gap: .5em;
   padding: .8em 1.4em; border-radius: 999px; border: 1.5px solid var(--b); background: var(--b); color: var(--on-accent);
-  font: 600 .95rem/1.2 var(--font-body); cursor: pointer; text-decoration: none; transition: transform .15s, background .15s, box-shadow .15s;
+  font: 600 .95rem/1.2 var(--font-body); cursor: pointer; text-decoration: none; transition: transform .15s, background-color .5s, border-color .5s, color .5s, box-shadow .15s;
 }
-.btn:hover { background: var(--aperol-2); border-color: var(--aperol-2); box-shadow: 0 6px 18px rgb(217 84 43 / .3); }
+.btn:hover { background: var(--aperol-2); border-color: var(--aperol-2); box-shadow: 0 6px 18px color-mix(in srgb, var(--aperol) 32%, transparent); }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
 .btn-ghost { background: transparent; color: var(--ink); border-color: var(--line); }
@@ -199,9 +205,9 @@ details.rules ul { font-size: .9rem; color: var(--ink-2); padding-left: 1.2em; }
 
 /* ---------- photo band ---------- */
 .band { position: relative; min-height: 420px; display: grid; place-items: center; color: #fff; text-align: center; overflow: hidden; }
-.band img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.band::after { content: ""; position: absolute; inset: 0; background: rgb(10 18 14 / .45); }
-.band .wrap { position: relative; z-index: 1; }
+.band img { filter: var(--hero-filter); transition: filter .8s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.band::after { content: ""; position: absolute; inset: 0; z-index: 1; background: rgb(10 18 14 / .45); }
+.band .wrap { position: relative; z-index: 2; }
 .band blockquote { font-family: var(--font-display); font-size: clamp(1.6rem, 4vw, 2.6rem); max-width: 22ch; margin: 0 auto; line-height: 1.25; }
 
 footer { padding: 40px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: .875rem; }
@@ -220,9 +226,9 @@ footer a { color: var(--muted); }
    Gästsidan
    ========================================================== */
 .ghero { position: relative; color: #fff; padding: 0; min-height: 380px; display: grid; align-items: end; overflow: hidden; }
-.ghero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
-.ghero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(10 18 14 / .35), rgb(10 18 14 / .8)); }
-.ghero .wrap { position: relative; z-index: 1; padding: 100px 0 40px; }
+.ghero img { filter: var(--hero-filter); transition: filter .8s; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
+.ghero::after { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgb(10 18 14 / .35), rgb(10 18 14 / .8)); }
+.ghero .wrap { position: relative; z-index: 2; padding: 100px 0 40px; }
 .ghero h1 { font-size: clamp(2.2rem, 6vw, 3.8rem); margin-bottom: .25em; }
 .ghero .meta { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; opacity: .95; }
 .ghero .badge { background: rgb(255 255 255 / .9); }
@@ -283,9 +289,7 @@ footer a { color: var(--muted); }
    Admin
    ========================================================== */
 .admin-body { background: var(--bg); }
-.abar { background: var(--forest); color: #f6e7c8; }
-:root[data-theme="dark"] .abar { background: #1d2e25; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .abar { background: #1d2e25; } }
+.abar { background: var(--bar); color: #f6e7c8; transition: background-color .6s; }
 .abar .wrap { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; gap: 12px; }
 .abar .brand { color: #f6e7c8; }
 .abar .who { font-size: .85rem; opacity: .85; display: flex; gap: 12px; align-items: center; }
@@ -353,3 +357,88 @@ blockquote.gb footer { padding: 0; border: 0; font-size: .82rem; color: var(--mu
 .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 500; color: var(--ink-2); cursor: pointer; }
 .toggle input { width: 16px; height: 16px; accent-color: var(--forest); }
 @media (max-width: 640px) { .log-item { grid-template-columns: auto 1fr; } .log-actions { grid-column: 1 / -1; justify-content: flex-start; } }
+
+/* ==========================================================
+   ÅRSTIDSTEMAN  (data-season på <html>: winter | spring | summer | autumn)
+   Sommar = grundpaletten ovan. Varje årstid har ljus + mörk variant.
+   Vilka månader som hör till vilken årstid styrs i assets/js/season-boot.js.
+   ========================================================== */
+body, .card, .booking-sec, .fact, .picked, .place, .acc, .wday, .gnav, .season-bar,
+input, select, textarea, .cal-day::before, .legend i, .badge {
+  transition: background-color .6s ease, color .6s ease, border-color .6s ease;
+}
+.hero::before, .ghero::before, .band::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: var(--hero-tint); mix-blend-mode: var(--hero-blend); transition: background-color .8s;
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+
+/* ---------- Vinter: snö, blå timme och norrsken ---------- */
+:root[data-season="winter"] {
+  --bg: #eef2f6; --bg-2: #e2e9f0; --surface: #fbfcfe; --ink: #16222c; --ink-2: #3c4d5c; --muted: #66788a;
+  --line: #d0dae4; --forest: #22405c; --forest-2: #356289; --lake: #4f7aa3; --sun: #79cdb8;
+  --aperol: #1b7f74; --aperol-2: #146259; --busy: #c4d0dc; --busy-ink: #46586a; --bar: #1e3a54;
+  --hero-tint: rgb(60 100 160 / .5); --hero-blend: color; --hero-filter: saturate(.75) brightness(1.03);
+}
+:root[data-theme="dark"][data-season="winter"] {
+  --bg: #0e151d; --bg-2: #152030; --surface: #18232f; --ink: #e4ecf3; --ink-2: #b7c5d2; --muted: #8798a8;
+  --line: #2b3a4a; --forest: #9cc1e0; --forest-2: #b4d2ea; --lake: #8fb6dc; --sun: #8fe3cf;
+  --aperol: #4cc3b2; --aperol-2: #6fd3c4; --busy: #34475a; --busy-ink: #cbd8e4; --bar: #14263a;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-season="winter"] {
+  --bg: #0e151d; --bg-2: #152030; --surface: #18232f; --ink: #e4ecf3; --ink-2: #b7c5d2; --muted: #8798a8;
+  --line: #2b3a4a; --forest: #9cc1e0; --forest-2: #b4d2ea; --lake: #8fb6dc; --sun: #8fe3cf;
+  --aperol: #4cc3b2; --aperol-2: #6fd3c4; --busy: #34475a; --busy-ink: #cbd8e4; --bar: #14263a;
+} }
+
+/* ---------- Vårvinter: sol på skaren, klarblå himmel ---------- */
+:root[data-season="spring"] {
+  --bg: #f7f6ef; --bg-2: #ecebdf; --surface: #fffffa; --ink: #1c2620; --ink-2: #45524b; --muted: #75806f;
+  --line: #dedcc8; --forest: #2c5a78; --forest-2: #3f7aa0; --lake: #4a86c0; --sun: #f2c230;
+  --aperol: #2a6fb0; --aperol-2: #205a91; --busy: #cfd6dc; --busy-ink: #4a5560; --bar: #2c5a78;
+  --hero-tint: rgb(255 240 200 / .35); --hero-blend: soft-light; --hero-filter: brightness(1.08) saturate(.85);
+}
+:root[data-theme="dark"][data-season="spring"] {
+  --bg: #11161b; --bg-2: #18202a; --surface: #1c2530; --ink: #ebeee8; --ink-2: #c2c8c0; --muted: #95a0a0;
+  --line: #2e3a46; --forest: #a9c8e6; --forest-2: #c0d8ee; --lake: #9cc2e8; --sun: #f2c94c;
+  --aperol: #6fb0ec; --aperol-2: #92c4f2; --busy: #3a4652; --busy-ink: #d5dde4; --bar: #1b3347;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-season="spring"] {
+  --bg: #11161b; --bg-2: #18202a; --surface: #1c2530; --ink: #ebeee8; --ink-2: #c2c8c0; --muted: #95a0a0;
+  --line: #2e3a46; --forest: #a9c8e6; --forest-2: #c0d8ee; --lake: #9cc2e8; --sun: #f2c94c;
+  --aperol: #6fb0ec; --aperol-2: #92c4f2; --busy: #3a4652; --busy-ink: #d5dde4; --bar: #1b3347;
+} }
+
+/* ---------- Höst: ruska, rönnbär och guldbjörk ---------- */
+:root[data-season="autumn"] {
+  --bg: #f7efe5; --bg-2: #efe1cf; --surface: #fffaf2; --ink: #2a1f18; --ink-2: #584638; --muted: #85705c;
+  --line: #e5d2ba; --forest: #3d4a2f; --forest-2: #56663f; --lake: #5a6f80; --sun: #d9921c;
+  --aperol: #b3361d; --aperol-2: #952a15; --busy: #d6c0a2; --busy-ink: #6a5440; --bar: #4b2a1c;
+  --hero-tint: rgb(215 105 30 / .38); --hero-blend: color; --hero-filter: saturate(1.1) contrast(1.03);
+}
+:root[data-theme="dark"][data-season="autumn"] {
+  --bg: #17110d; --bg-2: #20180f; --surface: #261c15; --ink: #f0e5d8; --ink-2: #cdbca8; --muted: #a08b74;
+  --line: #3d2f24; --forest: #b9c79c; --forest-2: #cdd9b3; --lake: #9fb4c4; --sun: #eaa83f;
+  --aperol: #ec6a45; --aperol-2: #f28a68; --busy: #4d3b2d; --busy-ink: #e2d0bb; --bar: #2b1912;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-season="autumn"] {
+  --bg: #17110d; --bg-2: #20180f; --surface: #261c15; --ink: #f0e5d8; --ink-2: #cdbca8; --muted: #a08b74;
+  --line: #3d2f24; --forest: #b9c79c; --forest-2: #cdd9b3; --lake: #9fb4c4; --sun: #eaa83f;
+  --aperol: #ec6a45; --aperol-2: #f28a68; --busy: #4d3b2d; --busy-ink: #e2d0bb; --bar: #2b1912;
+} }
+
+/* ---------- årstidsväljare ---------- */
+.season-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 22px; }
+.season-pick button {
+  display: inline-flex; align-items: center; gap: .45em; padding: .5em 1em; border-radius: 999px; cursor: pointer;
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--ink-2); font: 500 .9rem var(--font-body);
+  transition: background-color .4s, border-color .4s, color .4s;
+}
+.season-pick button:hover { border-color: var(--forest-2); color: var(--ink); }
+.season-pick button[aria-pressed="true"] { background: var(--forest); border-color: var(--forest); color: var(--bg); }
+.season-pill { display: inline-flex; align-items: center; gap: .4em; padding: .3em .85em; border-radius: 999px; font-size: .85rem;
+  background: rgb(255 255 255 / .16); border: 1px solid rgb(255 255 255 / .4); backdrop-filter: blur(6px); margin-bottom: 1em; }
+
+/* Riktiga årstidsfoton (vinter/vårvinter) tonas bara lätt – reservbilder färgas om mer. */
+.real-photo::before { opacity: .25; }
+.real-photo img { filter: none; }

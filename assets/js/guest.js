@@ -1,5 +1,6 @@
 import { api, DEMO } from "./api.js";
 import { CABIN, GUIDE, CHECKOUT, PACKING, PLACES, EMERGENCY, RULES, SEASONS } from "./content.js";
+import { applySeason, seasonFor } from "./theme.js";
 import {
   $, $$, esc, nl2br, icon, fmtLong, fmtRange, nights, plural, today, qrSvg, copy, downloadIcs, demoBanner, toast,
   seasonOf, forSeason, timeAgo,
@@ -22,7 +23,8 @@ async function main() {
   catch { return notFound("Kunde inte hämta bokningen just nu. Försök igen om en stund."); }
   if (!booking) return notFound();
   season = seasonOf(booking.start_date, SEASONS.winterMonths);
-  render();
+  await render();
+  applySeason(seasonFor(booking.start_date)); // färgtema efter när vistelsen börjar
 }
 
 function notFound(msg = "Länken verkar inte stämma. Kontrollera att du öppnat hela länken från bekräftelsemejlet.") {
@@ -76,7 +78,7 @@ async function render() {
 
   app.innerHTML = `
   <header class="ghero">
-    <img src="${esc(CABIN.photos[1]?.src ?? CABIN.photos[0].src)}" alt="">
+    <img src="${esc(CABIN.photos[1]?.src ?? CABIN.photos[0].src)}" alt="" data-season-img="hero">
     <div class="wrap">
       <a class="brand" href="./" style="color:#fff;margin-bottom:28px"><span class="dot"></span>${esc(CABIN.name)}</a>
       <h1>${inactive ? "Hej" : "Välkommen"}, ${esc(first)}!</h1>
@@ -239,7 +241,7 @@ async function render() {
   });
   $("#swapSeason").onclick = () => {
     season = other;
-    render().then(() => $("#guide").scrollIntoView());
+    render().then(() => { applySeason(other); $("#guide").scrollIntoView(); });
   };
   setupChecklist(checkout);
   setupPosting();

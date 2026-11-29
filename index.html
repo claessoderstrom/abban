@@ -9,6 +9,7 @@
   <meta property="og:description" content="Sjöutsikt, eldplats, båt och fjällnära natur. Se lediga datum och skicka en förfrågan.">
   <meta property="og:image" content="assets/img/eldplats.webp">
   <meta name="theme-color" content="#2f4a3a">
+  <script src="assets/js/season-boot.js"></script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232f4a3a'/><path d='M7 24 16 9l9 15z' fill='%23e9a63b'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,10 +29,11 @@
         </nav>
       </div>
     </header>
-    <img src="assets/img/eldplats.webp" alt="Grillkväll vid eldplatsen ovanför sjön i kvällssol" fetchpriority="high">
+    <img src="assets/img/eldplats.webp" alt="Stugans omgivningar med sjön och fjällen" fetchpriority="high" data-season-img="hero">
     <div class="wrap">
+      <span class="season-pill"><span data-season-text="emoji"></span> <span data-season-text="label"></span> i fjällen</span>
       <h1 data-cabin="name">Stugan i Aborrberg</h1>
-      <p data-cabin="tagline"></p>
+      <p data-season-text="tagline"></p>
       <div class="addr" id="addr"></div>
       <div class="hero-actions">
         <a class="btn" href="#boka">Se lediga datum</a>
@@ -57,6 +59,7 @@
       <div class="eyebrow">Bokning</div>
       <h2>Välj datum och skicka en förfrågan</h2>
       <p class="muted" style="max-width:60ch">Klicka på ankomstdag och sedan på avresedag. Alla förfrågningar godkänns av någon av oss ägare – du får besked via e-post.</p>
+      <div class="season-pick" role="group" aria-label="Hoppa till årstid" id="seasonPick"></div>
       <div class="booking">
         <div class="card">
           <div id="cal"></div>
@@ -97,8 +100,8 @@
   </section>
 
   <section class="band">
-    <img src="assets/img/sjon.webp" alt="" loading="lazy">
-    <div class="wrap"><blockquote>”Ljusa nätter, blank sjö och knastret från elden.”</blockquote></div>
+    <img src="assets/img/sjon.webp" alt="" loading="lazy" data-season-img="band">
+    <div class="wrap"><blockquote data-season-text="quote">”Ljusa nätter, blank sjö och knastret från elden.”</blockquote></div>
   </section>
 
   <footer>

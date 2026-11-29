@@ -53,6 +53,47 @@ export const RULES = [
 ];
 
 // ---------------------------------------------------------------------
+// ÅRSTIDSTEMAN – färger, bild, slogan och citat som byts beroende på
+// vilken årstid besökaren tittar på/bokar (och dagens datum).
+// Vilka månader som räknas till respektive årstid: assets/js/season-boot.js
+// Bilderna ligger i assets/img. Saknas en fil visas "fallback" istället.
+// Höstbilder saknas än – lägg gärna till en ruskabild!  // ✏️
+// ---------------------------------------------------------------------
+export const SEASON_THEMES = {
+  winter: {
+    label: "Vinter", emoji: "❄️", themeColor: "#1e3a54",
+    tagline: "Snötäckta fjäll, frusen sjö och kvällar i blå timme",
+    quote: "”Knarrande snö, sprakande kamin och fjällen i skymningsljus.”",
+    // Snöklädda fjäll i skymning över den frusna sjön
+    hero: { src: "assets/img/vinter-fjall.webp", position: "center 55%", fallback: "assets/img/sjon.webp" },
+    // Solnedgång över isen med skoterspår
+    band: { src: "assets/img/vinter-solnedgang.webp", position: "center 45%", fallback: "assets/img/eldplats.webp" },
+  },
+  spring: {
+    label: "Vårvinter", emoji: "🌤️", themeColor: "#2c5a78",
+    tagline: "Långa soliga dagar, skarföre och fiske i vårfloden",
+    quote: "”Solvarm vägg, skarföre och ljuset som kommer tillbaka.”",
+    // Fiske i ån där snön smälter
+    hero: { src: "assets/img/varvinter-fiske.webp", position: "center 45%", fallback: "assets/img/sjon.webp" },
+    band: { src: "assets/img/vinter-solnedgang.webp", position: "center 45%", fallback: "assets/img/eldplats.webp" },
+  },
+  summer: {
+    label: "Sommar", emoji: "☀️", themeColor: "#2f4a3a",
+    tagline: "Sjöstuga längs E12 – nära Hemavan, Tärnaby och fjället",
+    quote: "”Ljusa nätter, blank sjö och knastret från elden.”",
+    hero: { src: "assets/img/eldplats.webp", position: "center 60%" },
+    band: { src: "assets/img/sjon.webp", position: "center 50%" },
+  },
+  autumn: {
+    label: "Höst", emoji: "🍂", themeColor: "#4b2a1c",
+    tagline: "Ruska i fjällbjörken, bärskog och klara kvällar vid elden",
+    quote: "”Ruskan i björkarna, första frostnatten och elden som värmer.”",
+    hero: { src: "assets/img/eldplats.webp", position: "center 60%" },
+    band: { src: "assets/img/sjon.webp", position: "center 50%" },
+  },
+};
+
+// ---------------------------------------------------------------------
 // SÄSONGER – styr vilka instruktioner gästen ser, utifrån ankomstdatum.
 // Ändrar ni vintermånaderna: sätt även WINTER_MONTHS i Supabase
 // (se README) så att påminnelsemejlen följer samma indelning.  // ✏️

@@ -1,5 +1,6 @@
 import { api, DEMO } from "./api.js";
-import { CABIN, INTRO, FACTS, RULES } from "./content.js";
+import { CABIN, INTRO, FACTS, RULES, SEASON_THEMES } from "./content.js";
+import { applySeason, seasonFor, nextStartOf, currentSeason } from "./theme.js";
 import { $, $$, esc, nl2br, timeAgo, icon, Calendar, fmtDate, fmtRange, nights, plural, toast, qrSvg, guestUrl, copy, demoBanner } from "./common.js";
 
 demoBanner(DEMO, 'Demoläge – ingen databas kopplad ännu. Testa fritt; allt sparas bara i din webbläsare. <a href="admin.html">Prova admin →</a>');
@@ -16,13 +17,30 @@ $("#guests").innerHTML = Array.from({ length: CABIN.maxGuests }, (_, i) =>
   `<option value="${i + 1}" ${i === 1 ? "selected" : ""}>${plural(i + 1, "person", "personer")}</option>`).join("");
 
 // ---------- kalender
+// Temat följer valt ankomstdatum, annars första månaden som visas i kalendern.
 let sel = { start: null, end: null };
+let viewFrom = null;
+const syncTheme = () => {
+  applySeason(seasonFor(sel.start ?? viewFrom ?? new Date()));
+  $$("#seasonPick button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.season === currentSeason())));
+};
 const cal = new Calendar($("#cal"), {
   months: window.matchMedia("(max-width: 640px)").matches ? 1 : 2,
   selectable: true,
   loader: (from, to) => api.getCalendar(from, to),
-  onSelect: (s) => { sel = { ...s }; renderPicked(); },
+  onSelect: (s) => { sel = { ...s }; renderPicked(); syncTheme(); },
+  onNavigate: (from) => { viewFrom = from; if (!sel.start) syncTheme(); },
 });
+
+// Snabbval av årstid – hoppar till nästa period och byter tema.
+const order = ["winter", "spring", "summer", "autumn"];
+$("#seasonPick").innerHTML = order.map((k) =>
+  `<button type="button" data-season="${k}" aria-pressed="false">${SEASON_THEMES[k].emoji} ${SEASON_THEMES[k].label}</button>`).join("");
+$$("#seasonPick button").forEach((b) => b.onclick = () => {
+  if (sel.start) cal.clear();
+  cal.goTo(nextStartOf(b.dataset.season));
+});
+syncTheme();
 
 function renderPicked() {
   const box = $("#picked");

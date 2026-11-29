@@ -1,5 +1,8 @@
 import { api, DEMO, friendlyError } from "./api.js";
 import { CABIN } from "./content.js";
+import { applySeason, seasonFor } from "./theme.js";
+
+applySeason(seasonFor(new Date()));
 import { SUPABASE_URL } from "./config.js";
 import {
   $, $$, esc, nl2br, icon, toast, Calendar, fmtDate, fmtRange, nights, plural, today, iso, addDays, parse,
