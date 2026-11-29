@@ -95,7 +95,7 @@ export const SEASON_THEMES = {
 
 // ---------------------------------------------------------------------
 // SÄSONGER – styr vilka instruktioner gästen ser, utifrån ankomstdatum.
-// Ändrar ni vintermånaderna: sätt även WINTER_MONTHS i Supabase
+// Ändrar ni vintermånaderna: ändra även WINTER_MONTHS i google/Kod.gs
 // (se README) så att påminnelsemejlen följer samma indelning.  // ✏️
 // ---------------------------------------------------------------------
 export const SEASONS = {

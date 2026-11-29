@@ -1,96 +1,71 @@
-// All dataåtkomst samlad här. Med Supabase-konfiguration används riktig
-// databas; annars ett demoläge som sparar i webbläsarens localStorage.
-import { SUPABASE_URL, SUPABASE_ANON_KEY, DEMO } from "./config.js";
-import { iso, addDays, loadScript } from "./common.js";
+// All dataåtkomst samlad här. Med API_URL ifylld används backenden i
+// Google Apps Script; annars ett demoläge som sparar i webbläsaren.
+import { API_URL, DEMO } from "./config.js";
+import { iso, addDays } from "./common.js";
 
-let sb = null;
-async function client() {
-  if (!sb) {
-    await loadScript(new URL("../vendor/supabase.js", import.meta.url).href);
-    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
+// ------------------------------------------------------------------ inloggning (admin)
+const SKEY = "stugan-admin-session";
+const getSession = () => { try { return JSON.parse(localStorage.getItem(SKEY) || "null"); } catch { return null; } };
+const setSession = (s) => { try { s ? localStorage.setItem(SKEY, JSON.stringify(s)) : localStorage.removeItem(SKEY); } catch { /* ignoreras */ } };
+
+// Ett anrop till Apps Script. text/plain undviker CORS-förfrågan i förväg.
+async function call(action, payload = {}) {
+  let res;
+  try {
+    res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action, session: getSession()?.session, ...payload }),
+    });
+  } catch {
+    throw new Error("Kunde inte nå servern – kontrollera uppkopplingen och försök igen.");
   }
-  return sb;
+  const data = await res.json();
+  if (data.error) {
+    if (data.error === "AUTH") setSession(null);
+    const e = new Error(data.message); e.code = data.error; throw e;
+  }
+  return data.result;
 }
-const check = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 
 // ------------------------------------------------------------------ real
 const real = {
-  async getCalendar(from, to) {
-    return check(await (await client()).rpc("get_calendar", { p_from: from, p_to: to }));
-  },
-  async requestBooking(b) {
-    const token = check(await (await client()).rpc("request_booking", {
-      p_start: b.start_date, p_end: b.end_date, p_name: b.name, p_email: b.email,
-      p_phone: b.phone, p_guests: b.guests, p_message: b.message,
-    }));
-    // E-post skickas i bakgrunden – en mejlmiss ska inte stoppa bokningen.
-    (await client()).functions.invoke("notify", { body: { type: "new_request", token } }).catch(console.warn);
-    return token;
-  },
-  async getGuestBooking(token) {
-    return check(await (await client()).rpc("get_guest_booking", { p_token: token }));
-  },
-  async guestPost(token, kind, text) {
-    const id = check(await (await client()).rpc("guest_post", { p_token: token, p_kind: kind, p_text: text }));
-    if (kind !== "guestbook") {
-      (await client()).functions.invoke("notify", { body: { type: "guest_post", token, id } }).catch(console.warn);
-    }
-    return id;
-  },
-  async getGuestbook(limit = 20) {
-    return check(await (await client()).rpc("get_guestbook", { p_limit: limit }));
-  },
+  getCalendar: (from, to) => call("getCalendar", { from, to }),
+  requestBooking: (booking) => call("requestBooking", { booking }),
+  getGuestBooking: (token) => call("getGuestBooking", { token }),
+  guestPost: (token, kind, text) => call("guestPost", { token, kind, text }),
+  getGuestbook: (limit = 20) => call("getGuestbook", { limit }),
 
-  // ---- auth
-  async session() { return (await (await client()).auth.getSession()).data.session; },
-  async onAuth(cb) { (await client()).auth.onAuthStateChange((_e, s) => cb(s)); },
-  async signIn(email) {
-    const redirect = location.origin + location.pathname;
-    check(await (await client()).auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } }));
+  // ---- auth: engångskod via mejl
+  async session() { const s = getSession(); return s ? { user: { email: s.email } } : null; },
+  requestCode: (email) => call("requestCode", { email }),
+  async verifyCode(email, code) { const s = await call("verifyCode", { email, code }); setSession(s); return s; },
+  async signOut() { try { await call("logout"); } catch { /* ignoreras */ } setSession(null); },
+  async isAdmin() {
+    try { await call("me"); return true; }
+    catch (e) { if (e.code === "AUTH") return false; throw e; }
   },
-  async signOut() { await (await client()).auth.signOut(); },
-  async isAdmin() { return !!check(await (await client()).rpc("is_admin")); },
 
   // ---- admin
-  async listBookings() {
-    return check(await (await client()).from("bookings").select("*").order("start_date", { ascending: false }));
-  },
-  async createBooking(b) {
-    return check(await (await client()).from("bookings").insert(b).select().single());
-  },
-  async updateBooking(id, patch) {
-    return check(await (await client()).from("bookings").update(patch).eq("id", id).select().single());
-  },
-  async deleteBooking(id) { check(await (await client()).from("bookings").delete().eq("id", id)); },
-  async notifyDecision(id) {
-    const { error } = await (await client()).functions.invoke("notify", { body: { type: "decision", booking_id: id } });
-    if (error) throw new Error("Kunde inte skicka e-post: " + error.message);
-  },
-  async sendReminder(id) {
-    const { error } = await (await client()).functions.invoke("notify", { body: { type: "reminder", booking_id: id } });
-    if (error) throw new Error("Kunde inte skicka påminnelsen: " + error.message);
-  },
-  async listLog() {
-    return check(await (await client()).from("cabin_log").select("*").order("created_at", { ascending: false }).limit(300));
-  },
-  async addLog(e) { return check(await (await client()).from("cabin_log").insert(e).select().single()); },
-  async updateLog(id, patch) { return check(await (await client()).from("cabin_log").update(patch).eq("id", id).select().single()); },
-  async deleteLog(id) { check(await (await client()).from("cabin_log").delete().eq("id", id)); },
-  async listGuestbookAll() {
-    return check(await (await client()).from("guestbook").select("*").order("created_at", { ascending: false }));
-  },
-  async updateGuestbook(id, patch) { check(await (await client()).from("guestbook").update(patch).eq("id", id)); },
-  async deleteGuestbook(id) { check(await (await client()).from("guestbook").delete().eq("id", id)); },
-  async listAdmins() { return check(await (await client()).from("admins").select("*").order("created_at")); },
-  async saveAdmin(a) { return check(await (await client()).from("admins").upsert(a).select().single()); },
-  async removeAdmin(email) { check(await (await client()).from("admins").delete().eq("email", email)); },
-  async getPrivateInfo() {
-    return check(await (await client()).from("private_info").select("data").eq("id", 1).single()).data;
-  },
-  async savePrivateInfo(data, by) {
-    check(await (await client()).from("private_info")
-      .update({ data, updated_by: by, updated_at: new Date().toISOString() }).eq("id", 1));
-  },
+  listBookings: () => call("listBookings"),
+  createBooking: (booking) => call("createBooking", { booking }),
+  updateBooking: (id, patch) => call("updateBooking", { id, patch }),
+  deleteBooking: (id) => call("deleteBooking", { id }),
+  notifyDecision: (id) => call("sendDecision", { id }),
+  sendReminder: (id) => call("sendReminder", { id }),
+  listLog: () => call("listLog"),
+  addLog: (entry) => call("addLog", { entry }),
+  updateLog: (id, patch) => call("updateLog", { id, patch }),
+  deleteLog: (id) => call("deleteLog", { id }),
+  listGuestbookAll: () => call("listGuestbookAll"),
+  updateGuestbook: (id, patch) => call("updateGuestbook", { id, patch }),
+  deleteGuestbook: (id) => call("deleteGuestbook", { id }),
+  listAdmins: () => call("listAdmins"),
+  saveAdmin: (admin) => call("saveAdmin", { admin }),
+  removeAdmin: (email) => call("removeAdmin", { email }),
+  getPrivateInfo: () => call("getPrivateInfo"),
+  savePrivateInfo: (data) => call("savePrivateInfo", { data }),
+  calendarUrl: () => call("calendarUrl"),
 };
 
 // ------------------------------------------------------------------ demo
@@ -193,8 +168,8 @@ const demo = {
     return demoDb().guestbook.filter((g) => !g.hidden).slice(0, limit).map(({ name, text, created_at }) => ({ name, text, created_at }));
   },
   async session() { return { user: { email: "demo@exempel.se" } }; },
-  async onAuth() {},
-  async signIn() {},
+  async requestCode() {},
+  async verifyCode() {},
   async signOut() { alert("I demoläget går det inte att logga ut."); },
   async isAdmin() { return true; },
   async listBookings() { await wait(); return [...demoDb().bookings].sort((a, b) => b.start_date.localeCompare(a.start_date)); },
@@ -240,16 +215,13 @@ const demo = {
     db.admins = db.admins.filter((x) => x.email !== email); save(db);
   },
   async getPrivateInfo() { return demoDb().private; },
+  async calendarUrl() { return "(kalenderlänken visas när backenden är kopplad)"; },
   async savePrivateInfo(data) { const db = demoDb(); db.private = data; save(db); },
 };
 
 export const api = DEMO ? demo : real;
 export { DEMO };
 
-// Supabase-fel som rör överlappning görs begripliga.
 export function friendlyError(e) {
-  const m = String(e?.message ?? e);
-  if (m.includes("bookings_no_overlap")) return "Krockar med en annan godkänd bokning under samma datum.";
-  if (m.includes("bookings_dates_ok")) return "Utcheckning måste vara efter incheckning.";
-  return m;
+  return String(e?.message ?? e);
 }
