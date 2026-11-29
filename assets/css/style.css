@@ -440,5 +440,5 @@ input, select, textarea, .cal-day::before, .legend i, .badge {
   background: rgb(255 255 255 / .16); border: 1px solid rgb(255 255 255 / .4); backdrop-filter: blur(6px); margin-bottom: 1em; }
 
 /* Riktiga årstidsfoton (vinter/vårvinter) tonas bara lätt – reservbilder färgas om mer. */
-.real-photo::before { opacity: .25; }
+.real-photo::before { opacity: 0; }
 .real-photo img { filter: none; }

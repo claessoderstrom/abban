@@ -74,7 +74,7 @@ export const SEASON_THEMES = {
     tagline: "Långa soliga dagar, skarföre och fiske i vårfloden",
     quote: "”Solvarm vägg, skarföre och ljuset som kommer tillbaka.”",
     // Fiske i ån där snön smälter
-    hero: { src: "assets/img/varvinter-fiske.webp", position: "center 45%", fallback: "assets/img/sjon.webp" },
+    hero: { src: "assets/img/varvinter-fiske.webp", position: "28% 45%", fallback: "assets/img/sjon.webp" },
     band: { src: "assets/img/vinter-solnedgang.webp", position: "center 45%", fallback: "assets/img/eldplats.webp" },
   },
   summer: {
