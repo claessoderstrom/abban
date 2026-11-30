@@ -1,6 +1,6 @@
 # Stugan i Abborrberg – bokning & stugguide
 
-Bokningssida för stugan på Kroksjöstrand 111. Sajten är statisk och ligger på **GitHub Pages**. Bokningarna sparas i ett **Google-kalkylark**, och ett **Google Apps Script** sköter logiken och skickar mejlen från ert eget Gmail-konto. Det kostar inget, och ni behöver ingen egen domän eller några extra konton.
+Bokningssida för stugan på Kroksjöstrand 111. Statisk sajt på **GitHub Pages**. Databas, inloggning och e-post sköts av **Supabase** (gratisnivån räcker), och mejlen skickas via **Resend** (gratis upp till 3 000 mejl/månad).
 
 | Sida | Vad den gör |
 |---|---|
@@ -8,7 +8,7 @@ Bokningssida för stugan på Kroksjöstrand 111. Sajten är statisk och ligger p
 | `gast.html?t=…` | Gästens personliga stugguide (länk + QR-kod i mejlet): status, nedräkning, kod/wifi (bara när bokningen är godkänd), vägbeskrivning, säsongsanpassade instruktioner, närområdet (Hemavan, Tärnaby, Kittelfjäll, Borgafjäll), väder, packlista, utcheckningslista, felanmälan, gästbok och viktiga nummer |
 | `admin.html` | Förfrågningar att godkänna eller avslå, kalender, alla bokningar (sök och CSV-export), manuella bokningar (egna veckor och spärrar), stuglogg, gästbok, privat stuginfo och admins |
 
-Utan kopplad backend körs sajten i **demoläge** med påhittad data i webbläsaren, så ni kan klicka runt direkt.
+Utan Supabase-nycklar körs sajten i **demoläge** med påhittad data i webbläsaren, så ni kan klicka runt direkt.
 
 ---
 
@@ -26,37 +26,46 @@ Två godkända bokningar kan aldrig överlappa. Det spärras i databasen. Byte s
 
 ---
 
-## Installation (cirka 10 minuter, görs en gång)
+## Installation (cirka 30 minuter, görs en gång)
 
-### 1. Kalkylark och skript
-1. Skapa ett nytt Google-kalkylark, till exempel *Stugan – bokningar*.
-2. Välj **Tillägg → Apps Script**. Radera allt i `Code.gs` och klistra in **hela** [`google/Kod.gs`](google/Kod.gs). Spara.
-3. Kontrollera `SITE_URL` högst upp i koden. Den ska vara `https://claessoderstrom.github.io/abban`.
-4. Välj funktionen **`setup`** i listan överst och klicka **Kör**. Google frågar om behörigheter. Välj **Avancerat → Gå till projektet** (det är ert eget skript) och godkänn.
-   `setup` gör följande:
-   - skapar flikarna *Bokningar*, *Admins*, *Stuglogg*, *Gästbok* och *Privat stuginfo*
-   - lägger in dig som första admin
-   - aktiverar de dagliga påminnelserna och mejl vid statusändring i arket
+### 1. Supabase
+1. Skapa ett konto och ett projekt på [supabase.com](https://supabase.com). Välj region *Stockholm (eu-north-1)*.
+2. Öppna **SQL Editor**, klistra in hela `supabase/schema.sql` och klicka **Run**.
+3. Lägg in dig själv som första admin (också i SQL Editor):
+   ```sql
+   insert into public.admins (email, name, phone) values ('din@epost.se', 'Ditt Namn', '070-123 45 67');
+   ```
+4. Öppna **Authentication → URL Configuration**:
+   - *Site URL*: `https://<ditt-github-namn>.github.io/<repo>/`
+   - *Redirect URLs*: lägg till `https://<ditt-github-namn>.github.io/<repo>/admin.html`
+5. Öppna **Project Settings → API** och kopiera *Project URL* och *anon/publishable key* till `assets/js/config.js`. Båda är tänkta att ligga publikt. Behörigheterna styrs av Row Level Security i databasen.
 
-### 2. Publicera skriptet som webbapp
-1. Välj **Distribuera → Ny distribution → kugghjulet → Webbapp**.
-2. Ställ in **Kör som: Jag** och **Vem har åtkomst: Alla**. Klicka **Distribuera**.
-3. Kopiera webbappens URL (den slutar på `/exec`) och klistra in den som `API_URL` i [`assets/js/config.js`](assets/js/config.js). Spara filen på GitHub.
+### 2. E-post via Resend
+1. Skapa ett konto på [resend.com](https://resend.com) och verifiera en domän som ni äger. Utan egen domän kan Resend bara skicka till kontots egen adress.
+2. Skapa en API-nyckel.
+3. Installera [Supabase CLI](https://supabase.com/docs/guides/cli) och kör sedan i repot:
+   ```bash
+   supabase login
+   ```
+   ```bash
+   supabase link --project-ref <ditt-projekt-id>
+   ```
+   ```bash
+   supabase secrets set RESEND_API_KEY=re_xxx MAIL_FROM="Stugan i Abborrberg <stugan@er-doman.se>" SITE_URL=https://<namn>.github.io/<repo> CALENDAR_KEY=<lång-slumpsträng> CRON_SECRET=<annan-lång-slumpsträng>
+   ```
+   ```bash
+   supabase functions deploy notify --no-verify-jwt
+   ```
+   ```bash
+   supabase functions deploy calendar --no-verify-jwt
+   ```
+4. **Påminnelser:** öppna `supabase/cron.sql`, byt ut `<PROJEKT-ID>` och `<CRON_SECRET>` och kör filen i SQL Editor. Då körs en kontroll varje morgon som mejlar alla gäster som kommer dagen efter.
+5. **Rekommenderat:** öppna *Authentication → Emails → SMTP Settings* och ange Resends SMTP (`smtp.resend.com`, port 465, användare `resend`, lösenord = API-nyckeln). Supabases inbyggda mejl för inloggningslänkar har en låg gräns per timme.
 
-Nu är sajten skarp. Logga in på `admin.html` med din Gmail-adress, så mejlas en sexsiffrig kod till dig.
+### 3. GitHub Pages
+Öppna repot och välj **Settings → Pages → Deploy from a branch → `main` / root**. Sajten hamnar på `https://<namn>.github.io/<repo>/`.
 
-> **Ändrar ni koden i Apps Script senare:** välj *Distribuera → Hantera distributioner → pennan → Version: Ny version → Distribuera*. URL:en blir densamma.
-
-### 3. Dela med de andra delägarna
-- Lägg till dem under fliken **Admins** i admin, eller direkt i fliken *Admins* i kalkylarket.
-- Dela gärna kalkylarket med dem också. Då kan alla se och ändra bokningar direkt i arket. Byter man status i kolumnen `status` till `approved`, `rejected` eller `cancelled` mejlas gästen automatiskt, precis som från admin. Ett godkännande som krockar med en annan bokning återställs, och en anteckning visar varför.
-
-### GitHub Pages
-Öppna repot och välj **Settings → Pages → Deploy from a branch → `main` / root**.
-
-### Gränser att känna till
-- Gmail tillåter ungefär 100 mejl per dag från skript, vilket räcker gott för en stuga.
-- Varje anrop till Google tar 1–2 sekunder.
+---
 
 ## Anpassa innehållet
 - **Publika texter** ligger i `assets/js/content.js`: presentation, snabbfakta, husregler, *Så fungerar stugan*, närområdet, packlista, utcheckningslista och koordinater (behövs för väderprognosen). Rader markerade med ✏️ är exempeltext som ni bör byta ut. Filen går att redigera direkt på GitHub.
@@ -83,21 +92,20 @@ Sidan har fyra färgteman: **vinter** (snö, blå timme och norrsken-grönt), **
 Saknas en fil visas en reservbild med årstidstoning, så sidan går aldrig sönder. JPG fungerar också om ni ändrar filändelsen i `content.js`. Det finns ingen höstbild än, så lägg gärna till en ruskabild.
 
 ## Säsonger
-Instruktioner, packlista, utcheckningslista och tips om närområdet kan märkas med `season: "winter"` eller `season: "summer"` i `content.js`. Gästen ser det som gäller för ankomstdatumet och kan byta med en knapp. Vintermånaderna sätts i `SEASONS.winterMonths` (standard november–april). Ändrar ni dem, ändra även `WINTER_MONTHS` högst upp i `Kod.gs` så att påminnelsemejlen följer samma indelning. Hemliga säsongstips, till exempel var huvudkranen sitter, läggs i *Stuginfo* i admin.
+Instruktioner, packlista, utcheckningslista och tips om närområdet kan märkas med `season: "winter"` eller `season: "summer"` i `content.js`. Gästen ser det som gäller för ankomstdatumet och kan byta med en knapp. Vintermånaderna sätts i `SEASONS.winterMonths` (standard november–april). Ändrar ni dem, sätt även `supabase secrets set WINTER_MONTHS=11,12,1,2,3,4` så att påminnelsemejlen följer samma indelning. Hemliga säsongstips, till exempel var huvudkranen sitter, läggs i *Stuginfo* i admin.
 
 ## Stuglogg och gästbok
 - **Stuglogg:** visar vad som behöver fixas, senaste utcheckning och senaste städning. Markera ett ärende som *Visa för gäster* så syns det som "Bra att veta just nu" på gästsidan och i påminnelsemejlet tills det är åtgärdat.
 - **Gästbok:** inläggen visas på startsidan och gästsidan. Olämpliga inlägg kan döljas eller tas bort. Gäster kan bara skriva om de har en godkänd bokning, från dagen före ankomst till en månad efter.
 
 ## Fler admins
-Lägg till e-postadressen under fliken **Admins** i admin. Personen loggar sedan in på `admin.html` med en engångskod som mejlas till adressen. Om ni fyller i telefonnummer visas det för gästerna under *Viktiga nummer*.
+Öppna fliken **Admins** och lägg till e-postadressen. Personen loggar sedan in på `admin.html` med en inloggningslänk som skickas till e-posten. Det finns inga lösenord. Om ni fyller i telefonnummer visas det för gästerna under *Viktiga nummer*.
 
 ## Kalenderprenumeration för ägare
-Under fliken **Admins** i admin finns en privat iCal-adress. Lägg till den som prenumererad kalender i Google, Apple eller Outlook, så syns alla bokningar i er vanliga kalender. Håll adressen hemlig.
+Lägg till `https://<projekt>.supabase.co/functions/v1/calendar?key=<CALENDAR_KEY>` som prenumererad kalender i Google, Apple eller Outlook. Då syns alla bokningar i er vanliga kalender.
 
 ## Säkerhet i korthet
 - Besökare kan bara se vilka datum som är upptagna, aldrig vem som har bokat.
-- Gästlänken innehåller en slumpad, oförutsägbar nyckel. Kod och wifi visas bara för godkända bokningar och försvinner två dagar efter utcheckning.
-- Bara e-postadresser i fliken *Admins* kan logga in. Engångskoden gäller i 10 minuter och tillåter högst fem försök. Inloggningen gäller i 30 dagar på den enheten. Den sista admin går inte att ta bort.
-- Text från besökare som börjar med `=`, `+`, `-` eller `@` sparas som vanlig text och kan aldrig bli en formel i kalkylarket.
-- Själva kalkylarket är privat för de ni delar det med.
+- Gästlänken innehåller en oförutsägbar token (UUID). Kod och wifi visas bara för godkända bokningar.
+- Bara e-postadresser i tabellen `admins` kan läsa och ändra bokningar. Den sista admin går inte att ta bort.
+- Edge-funktionen kontrollerar själv att anroparen är admin innan beslutsmejl skickas.

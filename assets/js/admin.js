@@ -3,6 +3,7 @@ import { CABIN } from "./content.js";
 import { applySeason, seasonFor } from "./theme.js";
 
 applySeason(seasonFor(new Date()));
+import { SUPABASE_URL } from "./config.js";
 import {
   $, $$, esc, nl2br, icon, toast, Calendar, fmtDate, fmtRange, nights, plural, today, iso, addDays, parse,
   qrSvg, guestUrl, copy, demoBanner, timeAgo,
@@ -31,8 +32,14 @@ async function boot() {
   me = session.user.email;
   let ok = false;
   try { ok = await api.isAdmin(); } catch (e) { toast(e.message, "err"); }
-  if (!ok) { me = null; return renderLogin(); } // utgången session eller borttagen admin
   renderWho();
+  if (!ok) {
+    app.innerHTML = `<div class="login"><div class="card"><h2>Ingen behörighet</h2>
+      <p><b>${esc(me)}</b> är inte registrerad som admin. Be någon av de andra ägarna lägga till dig under fliken <i>Admins</i>.</p>
+      <button class="btn btn-ghost" id="lo">Logga ut</button></div></div>`;
+    $("#lo").onclick = async () => { await api.signOut(); location.reload(); };
+    return;
+  }
   renderShell();
 }
 
@@ -45,39 +52,23 @@ function renderLogin() {
   app.innerHTML = `<div class="login"><div class="card">
     <div class="eyebrow">För ägare</div>
     <h2>Logga in</h2>
-    <p class="muted" id="loginHelp">Ange din e-post så mejlar vi en sexsiffrig kod. Inga lösenord att komma ihåg.</p>
+    <p class="muted">Ange din e-post så skickar vi en inloggningslänk. Ingen behöver komma ihåg något lösenord.</p>
     <form class="form" id="login">
       <label>E-post<input type="email" name="email" required autocomplete="email"></label>
-      <label id="codeRow" hidden>Kod från mejlet<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}"></label>
-      <button class="btn" type="submit">Skicka kod</button>
-      <button class="btn btn-ghost btn-sm" type="button" id="resend" hidden>Skicka en ny kod</button>
+      <button class="btn" type="submit">Skicka inloggningslänk</button>
     </form></div></div>`;
-  const f = $("#login");
-  const btn = f.querySelector("button[type=submit]");
-  let step = "email";
-  const send = async () => {
-    const email = f.email.value.trim();
-    await api.requestCode(email);
-    step = "code";
-    f.email.readOnly = true;
-    $("#codeRow").hidden = false;
-    $("#resend").hidden = false;
-    btn.textContent = "Logga in";
-    $("#loginHelp").innerHTML = `Om <b>${esc(email)}</b> är registrerad som admin har en kod skickats dit. Den gäller i 10 minuter – kolla även skräpposten.`;
-    f.code.focus();
-  };
-  $("#resend").onclick = () => send().then(() => toast("Ny kod skickad")).catch((er) => toast(er.message, "err"));
-  f.onsubmit = async (e) => {
+  $("#login").onsubmit = async (e) => {
     e.preventDefault();
-    if (!f.email.checkValidity()) return toast("Ange en giltig e-postadress.", "err");
+    const email = e.target.email.value.trim();
+    const btn = e.target.querySelector("button");
     btn.disabled = true;
     try {
-      if (step === "email") await send();
-      else { await api.verifyCode(f.email.value.trim(), f.code.value.trim()); await boot(); }
-    } catch (er) { toast(er.message, "err"); }
-    btn.disabled = false;
+      await api.signIn(email);
+      e.target.outerHTML = `<div class="notice">${icon("check")}<div>Kolla din inkorg – vi har skickat en länk till <b>${esc(email)}</b>. Öppna den på den här enheten.</div></div>`;
+    } catch (err) { toast(err.message, "err"); btn.disabled = false; }
   };
 }
+api.onAuth((s) => { if (s && !me) boot(); });
 
 // ================================================================ shell
 const TABS = [
@@ -474,8 +465,7 @@ async function renderAdmins() {
   const el = $("#p-admins");
   let admins = [];
   try { admins = await api.listAdmins(); } catch (e) { toast(e.message, "err"); }
-  let feed = "";
-  try { feed = await api.calendarUrl(); } catch { /* visas inte */ }
+  const feed = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/calendar?key=DIN_CALENDAR_KEY` : "(kräver Supabase)";
   el.innerHTML = `<div class="grid-2" style="align-items:start">
     <div class="card">
       <h3>Admins</h3>
@@ -498,7 +488,7 @@ async function renderAdmins() {
       </form>
       <div class="card">
         <h3>Prenumerera i din kalender</h3>
-        <p class="small">Lägg till alla bokningar i Google-, Apple- eller Outlook-kalendern via iCal-adressen (håll den hemlig – den visar alla bokningar):</p>
+        <p class="small">Lägg till alla bokningar i Google-, Apple- eller Outlook-kalendern via iCal-adressen (byt nyckeln mot er <code>CALENDAR_KEY</code>, se README):</p>
         <p class="small"><code style="word-break:break-all">${esc(feed)}</code></p>
       </div>
     </div>
