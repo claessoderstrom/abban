@@ -6,6 +6,12 @@ export const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.g
 export const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 export const today = () => iso(new Date());
+// ISO-veckonummer (svensk standard: vecka börjar måndag, v.1 innehåller årets första torsdag).
+export const isoWeek = (date) => {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+  return Math.ceil(((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+};
 export const nights = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
 export const fmtDate = (s, opts = { weekday: "short", day: "numeric", month: "short" }) =>
   parse(s).toLocaleDateString("sv-SE", opts);
@@ -238,10 +244,13 @@ export class Calendar {
       const offset = (first.getDay() + 6) % 7;
       const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
       html += `<div class="cal-month"><h4>${title}</h4><div class="cal-grid" role="grid">
+        <span class="cal-wd cal-wk" title="Vecka">v.</span>
         ${["må", "ti", "on", "to", "fr", "lö", "sö"].map((w) => `<span class="cal-wd">${w}</span>`).join("")}
-        ${"<span></span>".repeat(offset)}`;
+        <span class="cal-wn">${isoWeek(first)}</span>${"<span></span>".repeat(offset)}`;
       for (let i = 1; i <= days; i++) {
-        const d = iso(new Date(first.getFullYear(), first.getMonth(), i));
+        const date = new Date(first.getFullYear(), first.getMonth(), i);
+        const d = iso(date);
+        if (i > 1 && date.getDay() === 1) html += `<span class="cal-wn" aria-label="Vecka ${isoWeek(date)}">${isoWeek(date)}</span>`;
         const night = this.nightState(d);
         const prev = this.nightState(iso(addDays(parse(d), -1)));
         const cls = ["cal-day"];
