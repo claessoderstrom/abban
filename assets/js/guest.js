@@ -106,6 +106,7 @@ async function render() {
              <div class="stat"><span class="k">Längd</span><span class="v">${plural(nights(b.start_date, b.end_date), "natt", "nätter")}</span></div>
            </div>
            ${b.admin_note && approved ? `<p style="margin:18px 0 0;padding:12px 14px;border-radius:10px;background:var(--bg-2)"><b>Hälsning från oss:</b><br>${nl2br(b.admin_note)}</p>` : ""}
+           ${approved && b.shared ? `<div class="notice" style="margin-top:18px">${icon("users")}<div>Ni delar stugan med ett annat sällskap under delar av vistelsen, enligt överenskommelse med oss.</div></div>` : ""}
            ${!approved ? `<div class="notice" style="margin-top:18px">${icon("info")}<div>Din förfrågan väntar på att godkännas av någon av oss ägare. Du får ett mejl när den är klar – då dyker även kod och wifi upp här.</div></div>` : ""}`}
     </div>
     ${inactive ? "" : `<div class="card">

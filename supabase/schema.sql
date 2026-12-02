@@ -55,15 +55,59 @@ create table if not exists public.bookings (
   constraint bookings_dates_ok check (end_date > start_date)
 );
 
--- Två godkända bokningar får aldrig överlappa (byte samma dag är ok).
-do $$ begin
-  alter table public.bookings
-    add constraint bookings_no_overlap
-    exclude using gist (daterange(start_date, end_date) with &&)
-    where (status = 'approved');
-exception when duplicate_object or duplicate_table then null; end $$;
-
 alter table public.bookings add column if not exists reminder_sent_at timestamptz;
+-- Vill sällskapet ha hela stugan för sig själva? (egna veckor brukar vilja det)
+alter table public.bookings add column if not exists whole_cabin boolean not null default false;
+
+-- ---------------------------------------------------------------------
+-- Kapacitet: godkända bokningar får dela stugan så länge summan av
+-- platser per natt inte överstiger kapaciteten. "Hela stugan" och
+-- spärrade perioder tar alla platser. Byte samma dag är ok.
+-- Ändra antalet här (och maxGuests i assets/js/content.js).  ✏️
+-- ---------------------------------------------------------------------
+alter table public.bookings drop constraint if exists bookings_no_overlap;
+
+create or replace function public.cabin_capacity()
+returns int language sql immutable as $$ select 6 $$;
+
+-- Hur många platser en bokning tar.
+create or replace function public.booking_beds(p_kind text, p_whole boolean, p_guests int)
+returns int language sql immutable set search_path = public as $$
+  select case when p_kind = 'blocked' or p_whole then public.cabin_capacity()
+              else least(greatest(coalesce(p_guests, 1), 1), public.cabin_capacity()) end
+$$;
+
+-- Högsta antal upptagna platser någon natt i perioden (godkända bokningar).
+create or replace function public.max_occupancy(p_start date, p_end date, p_exclude uuid default null)
+returns int language sql stable security definer set search_path = public as $$
+  select coalesce(max(occ), 0)::int from (
+    select sum(public.booking_beds(b.kind, b.whole_cabin, b.guests)) as occ
+    from generate_series(p_start, p_end - 1, interval '1 day') as g(d)
+    join public.bookings b
+      on b.status = 'approved' and b.start_date <= g.d::date and g.d::date < b.end_date
+     and (p_exclude is null or b.id <> p_exclude)
+    group by g.d
+  ) x;
+$$;
+
+create or replace function public.check_capacity()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_used int; v_need int;
+begin
+  if new.status <> 'approved' then return new; end if;
+  perform pg_advisory_xact_lock(hashtext('stugan_bookings'));
+  v_need := public.booking_beds(new.kind, new.whole_cabin, new.guests);
+  v_used := public.max_occupancy(new.start_date, new.end_date, new.id);
+  if v_used + v_need > public.cabin_capacity() then
+    raise exception 'Platserna räcker inte: % av % platser är redan bokade någon natt i perioden (den här bokningen behöver %)',
+      v_used, public.cabin_capacity(), v_need using errcode = '23P01';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists bookings_capacity on public.bookings;
+create trigger bookings_capacity before insert or update on public.bookings
+  for each row execute function public.check_capacity();
 
 create index if not exists bookings_dates_idx on public.bookings (start_date, end_date);
 
@@ -174,6 +218,8 @@ create trigger protect_last_admin before delete on public.admins
 -- ---------------------------------------------------------------------
 
 -- Kalender: bara datum och status – inga namn eller kontaktuppgifter.
+-- För besökare är en natt med en godkänd bokning helt upptagen; att dela
+-- stugan på lediga platser kan bara admins göra.
 create or replace function public.get_calendar(p_from date, p_to date)
 returns table (start_date date, end_date date, status text)
 language sql stable security definer set search_path = public
@@ -210,11 +256,7 @@ begin
   if coalesce(trim(p_email), '') !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
     raise exception 'Ange en giltig e-postadress';
   end if;
-  if exists (
-    select 1 from public.bookings
-    where status = 'approved'
-      and daterange(start_date, end_date) && daterange(p_start, p_end)
-  ) then
+  if public.max_occupancy(p_start, p_end) > 0 then
     raise exception 'Datumen är tyvärr redan bokade';
   end if;
   if (select count(*) from public.bookings
@@ -228,7 +270,7 @@ begin
           left(trim(p_name), 100),
           left(lower(trim(p_email)), 200),
           left(nullif(trim(p_phone), ''), 40),
-          greatest(1, least(coalesce(p_guests, 1), 30)),
+          greatest(1, least(coalesce(p_guests, 1), public.cabin_capacity())),
           left(nullif(trim(p_message), ''), 2000))
   returning token into v_token;
 
@@ -261,6 +303,11 @@ as $$
                                                order by l.created_at desc), '[]'::jsonb)
                      from public.cabin_log l where l.public and l.resolved_at is null)
                   end,
+    'whole_cabin', b.whole_cabin,
+    'shared',     b.status = 'approved' and exists (
+                    select 1 from public.bookings o
+                    where o.id <> b.id and o.status = 'approved'
+                      and o.start_date < b.end_date and b.start_date < o.end_date),
     'checked_out', exists (select 1 from public.cabin_log l where l.booking_id = b.id and l.kind = 'checkout')
   )
   from public.bookings b

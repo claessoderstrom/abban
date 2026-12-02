@@ -100,6 +100,14 @@ Saknas en fil visas en reservbild med årstidstoning, så sidan går aldrig sön
 ## Säsonger
 Instruktioner, packlista, utcheckningslista och tips om närområdet kan märkas med `season: "winter"` eller `season: "summer"` i `content.js`. Gästen ser det som gäller för ankomstdatumet och kan byta med en knapp. Vintermånaderna sätts i `SEASONS.winterMonths` (standard november–april). Ändrar ni dem, sätt även `supabase secrets set WINTER_MONTHS=11,12,1,2,3,4` så att påminnelsemejlen följer samma indelning. Hemliga säsongstips, till exempel var huvudkranen sitter, läggs i *Stuginfo* i admin.
 
+## Dela stugan (platser per natt)
+Stugan har 6 platser. Det ställs in i `cabin_capacity()` i `supabase/schema.sql` och i `maxGuests` i `content.js`.
+- **Besökare:** en natt med en godkänd bokning är helt upptagen.
+- **Admins:** kan lägga in fler bokningar på samma nätter så länge platserna räcker. Det är tänkt för när ni har kommit överens med sällskapet som redan bokat. Databasen stoppar allt som skulle överstiga kapaciteten.
+- **Hela stugan:** bokningar markerade så, och spärrade perioder, tar alla platser. Egna veckor är markerade "hela stugan" som standard.
+- **Admin-kalendern:** visar namn, och nätter med platser kvar markeras grönt med till exempel **+2**. Klickar man på en sådan natt kan man lägga in en bokning på de lediga platserna. Under kalendern listas alla bokningar i perioden med beläggning.
+- **Gästsidan:** gäster som delar stugan ser det.
+
 ## Stuglogg och gästbok
 - **Stuglogg:** visar vad som behöver fixas, senaste utcheckning och senaste städning. Markera ett ärende som *Visa för gäster* så syns det som "Bra att veta just nu" på gästsidan och i påminnelsemejlet tills det är åtgärdat.
 - **Gästbok:** inläggen visas på startsidan och gästsidan. Olämpliga inlägg kan döljas eller tas bort. Gäster kan bara skriva om de har en godkänd bokning, från dagen före ankomst till en månad efter.

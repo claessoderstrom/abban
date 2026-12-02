@@ -6,7 +6,7 @@ applySeason(seasonFor(new Date()));
 import { SUPABASE_URL } from "./config.js";
 import {
   $, $$, esc, nl2br, icon, toast, Calendar, fmtDate, fmtRange, nights, plural, today, iso, addDays, parse,
-  qrSvg, guestUrl, copy, demoBanner, timeAgo,
+  qrSvg, guestUrl, copy, demoBanner, timeAgo, isoWeek,
 } from "./common.js";
 
 demoBanner(DEMO, "Demoläge – du är inloggad som demo-admin. Ändringar sparas bara i din webbläsare.");
@@ -23,7 +23,27 @@ const KIND_COLOR = { guest: "var(--busy)", owner: "color-mix(in srgb, var(--lake
 const badge = (s) => `<span class="badge badge-${s}">${STATUS[s] ?? s}</span>`;
 const kindBadge = (k) => k === "guest" ? "" : `<span class="badge badge-${k}">${KIND[k]}</span>`;
 const overlaps = (a, b) => a.start_date < b.end_date && b.start_date < a.end_date;
-const conflicts = (b) => bookings.filter((x) => x.id !== b.id && x.status === "approved" && overlaps(x, b));
+
+// ---- kapacitet: godkända bokningar får dela stugan så länge platserna räcker varje natt
+const CAP = CABIN.maxGuests;
+const beds = (b) => (b.kind === "blocked" || b.whole_cabin ? CAP : Math.min(Math.max(Number(b.guests) || 1, 1), CAP));
+const bedsText = (b) => (b.kind === "blocked" ? "spärrat" : b.whole_cabin ? "hela stugan" : `${b.guests} pers.`);
+function capacityCheck(b) {
+  const others = bookings.filter((x) => x.id !== b.id && x.status === "approved" && overlaps(x, b));
+  let used = 0;
+  for (let d = parse(b.start_date); iso(d) < b.end_date; d = addDays(d, 1)) {
+    const day = iso(d);
+    used = Math.max(used, others.filter((x) => x.start_date <= day && day < x.end_date).reduce((n, x) => n + beds(x), 0));
+  }
+  const need = beds(b);
+  return { others, used, need, total: used + need, ok: used + need <= CAP };
+}
+const shareList = (c) => c.others.map((x) => `${esc(x.name)} (${bedsText(x)}, ${fmtRange(x.start_date, x.end_date)})`).join(", ");
+function capacityNote(c, verb = "Delar") {
+  if (!c.others.length) return "";
+  if (!c.ok) return `<div class="conflict">⚠ Platserna räcker inte: ${c.used} av ${CAP} är redan bokade någon natt – ${shareList(c)}. Den här behöver ${c.need}.</div>`;
+  return `<div class="share-note">${icon("users")}<span>${verb} stugan med ${shareList(c)} – totalt ${c.total} av ${CAP} platser. Stäm av med dem först.</span></div>`;
+}
 
 // ================================================================ auth
 async function boot() {
@@ -113,7 +133,7 @@ async function refresh() {
   const active = $(".panel:not([hidden])")?.id?.slice(2);
   if (active === "requests") renderRequests();
   if (active === "list") renderList();
-  if (active === "calendar") cal?.load();
+  if (active === "calendar") { cal?.load(); renderCalList(); }
   if (active === "log") renderLog();
 }
 
@@ -134,7 +154,7 @@ function renderRequests() {
 }
 
 function reqCard(b) {
-  const c = conflicts(b);
+  const c = capacityCheck(b);
   return `<article class="card req">
     <div>
       <div class="dates">${fmtRange(b.start_date, b.end_date)} <span class="muted small">· ${plural(nights(b.start_date, b.end_date), "natt", "nätter")}</span></div>
@@ -142,11 +162,11 @@ function reqCard(b) {
       <div class="small muted">${b.email ? `<a href="mailto:${esc(b.email)}">${esc(b.email)}</a>` : ""} ${b.phone ? ` · <a href="tel:${esc(b.phone)}">${esc(b.phone)}</a>` : ""}
         · inkom ${new Date(b.created_at).toLocaleDateString("sv-SE", { day: "numeric", month: "short" })}</div>
       ${b.message ? `<p class="msg">${nl2br(b.message)}</p>` : ""}
-      ${c.length ? `<div class="conflict">⚠ Krockar med ${c.map((x) => `${esc(x.name)} (${fmtRange(x.start_date, x.end_date)})`).join(", ")}</div>` : ""}
+      ${capacityNote(c, "Skulle dela")}
     </div>
     <div class="req-actions">
       <textarea id="note-${b.id}" placeholder="Hälsning till gästen (valfritt)" rows="2" style="min-height:0"></textarea>
-      <button class="btn btn-ok" data-approve="${b.id}" ${c.length ? "disabled title='Krockar med en godkänd bokning'" : ""}>${icon("check")} Godkänn</button>
+      <button class="btn btn-ok" data-approve="${b.id}" ${c.ok ? "" : "disabled title='Platserna räcker inte'"}>${icon("check")} Godkänn</button>
       <button class="btn btn-danger" data-reject="${b.id}">${icon("x")} Avslå</button>
     </div>
   </article>`;
@@ -172,7 +192,7 @@ function table(rows) {
     ${rows.map((b) => `<tr data-row="${b.id}" style="cursor:pointer">
       <td><b>${fmtRange(b.start_date, b.end_date)}</b><br><span class="small muted">${plural(nights(b.start_date, b.end_date), "natt", "nätter")}</span></td>
       <td>${esc(b.name)} ${kindBadge(b.kind)}<br><span class="small muted">${esc(b.email ?? "")}</span></td>
-      <td>${b.guests}</td>
+      <td>${b.kind === "blocked" ? "–" : b.guests}${b.whole_cabin && b.kind !== "blocked" ? ` <span class="badge" title="Hela stugan">hela</span>` : ""}</td>
       <td>${badge(b.status)}</td>
       <td style="text-align:right"><button class="btn btn-ghost btn-sm">Öppna</button></td></tr>`).join("")}
   </tbody></table>`;
@@ -220,32 +240,76 @@ function renderCalendar() {
   const el = $("#p-calendar");
   el.innerHTML = `<div class="card"><div id="acal" class="cal-admin"></div>
     <div class="legend">
-      <span><i class="l-busy"></i>Gäst</span>
-      <span><i style="background:${KIND_COLOR.owner};border-color:transparent"></i>Egen vecka</span>
+      <span><i class="l-busy"></i>Fullbokat</span>
+      <span><i class="l-partial"></i>Platser kvar <b style="color:var(--ok)">+2</b></span>
+      <span><i style="background:${KIND_COLOR.owner};border-color:transparent"></i>Egen vecka (hela stugan)</span>
       <span><i style="background:${KIND_COLOR.blocked}"></i>Spärrat</span>
       <span><i class="l-pending"></i>Väntar</span>
     </div>
-    <p class="small muted" style="margin:10px 0 0">Klicka på en bokning för att öppna den, eller på en ledig dag för att lägga in en ny.</p></div>`;
+    <p class="small muted" style="margin:10px 0 0">Klicka på en bokning för att öppna den, eller på en ledig dag för att lägga in en ny. Nätter med platser kvar kan ni fylla på genom att lägga in en egen bokning med färre personer.</p></div>
+    <div class="card" style="margin-top:16px"><h3>Bokningar i perioden</h3><div class="table-wrap" id="calList"></div></div>`;
   cal = new Calendar($("#acal"), {
     months: window.matchMedia("(max-width: 700px)").matches ? 1 : 3,
     showLabels: true,
+    capacity: CAP,
     loader: async () => bookings.filter((b) => ["approved", "pending"].includes(b.status)).map((b) => ({
-      ...b, status: b.status === "approved" ? "busy" : "pending", label: b.name,
-      color: b.status === "approved" ? KIND_COLOR[b.kind] : undefined,
+      id: b.id, start_date: b.start_date, end_date: b.end_date, label: b.name, beds: beds(b),
+      status: b.status === "approved" ? "busy" : "pending",
+      color: b.status === "approved" && beds(b) >= CAP ? KIND_COLOR[b.kind] : undefined,
     })),
+    onNavigate: () => setTimeout(renderCalList),
     onDayClick: (d, list) => {
-      const hit = list.find((b) => b.start_date <= d && d < b.end_date) ?? list[0];
-      if (hit) openBooking(bookings.find((b) => b.id === hit.id));
-      else openBooking(null, d);
+      const hit = list.filter((b) => b.start_date <= d && d < b.end_date);
+      if (!hit.length && list.length) return openBooking(bookings.find((b) => b.id === list[0].id));
+      if (hit.length === 1) return openBooking(bookings.find((b) => b.id === hit[0].id));
+      if (hit.length > 1) return pickBooking(d, hit);
+      openBooking(null, d);
     },
   });
+  renderCalList();
+}
+
+// Flera bokningar samma natt: välj vilken (eller lägg till en ny på lediga platser).
+function pickBooking(d, list) {
+  const items = list.map((x) => bookings.find((b) => b.id === x.id));
+  const used = items.filter((b) => b.status === "approved").reduce((n, b) => n + beds(b), 0);
+  dlg.innerHTML = `<div class="dlg-head"><h3>${fmtDate(d, { weekday: "long", day: "numeric", month: "long" })}</h3>
+      <button type="button" class="icon-btn" data-close aria-label="Stäng">${icon("x")}</button></div>
+    <div class="dlg-body"><p class="muted" style="margin-top:0">${used} av ${CAP} platser bokade den här natten.</p>
+      <div style="display:grid;gap:8px">${items.map((b) => `<button type="button" class="btn btn-ghost" data-pick="${b.id}" style="justify-content:space-between">
+        <span>${esc(b.name)}</span><span class="muted small">${bedsText(b)} · ${STATUS[b.status]}</span></button>`).join("")}</div></div>
+    ${used < CAP ? `<div class="dlg-foot"><button type="button" class="btn" id="addHere">${icon("plus")} Lägg in på lediga platser (${CAP - used})</button></div>` : ""}`;
+  dlg.showModal();
+  $$("[data-close]", dlg).forEach((x) => x.onclick = () => dlg.close());
+  $$("[data-pick]", dlg).forEach((x) => x.onclick = () => { dlg.close(); openBooking(bookings.find((b) => b.id === x.dataset.pick)); });
+  if ($("#addHere")) $("#addHere").onclick = () => { dlg.close(); openBooking(null, d, { guests: CAP - used, whole_cabin: false }); };
+}
+
+function renderCalList() {
+  const box = $("#calList");
+  if (!box || !cal) return;
+  const from = cal.rangeFrom, to = cal.rangeTo;
+  const rows = bookings.filter((b) => ["approved", "pending"].includes(b.status) && b.start_date < to && from < b.end_date)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date));
+  box.innerHTML = rows.length ? `<table><thead><tr><th>Datum</th><th>Namn</th><th>Platser</th><th>Status</th></tr></thead><tbody>
+    ${rows.map((b) => {
+      const c = capacityCheck(b);
+      const occ = b.status === "approved" ? `${c.total} av ${CAP}` : "";
+      return `<tr data-row="${b.id}" style="cursor:pointer">
+        <td><b>${fmtRange(b.start_date, b.end_date)}</b><br><span class="small muted">v. ${isoWeek(parse(b.start_date))}${isoWeek(parse(b.start_date)) !== isoWeek(addDays(parse(b.end_date), -1)) ? "–" + isoWeek(addDays(parse(b.end_date), -1)) : ""}</span></td>
+        <td>${esc(b.name)} ${kindBadge(b.kind)}${c.others.length ? `<br><span class="small" style="color:var(--ok)">delar med ${c.others.map((x) => esc(x.name)).join(", ")}</span>` : ""}</td>
+        <td>${bedsText(b)}${occ ? `<br><span class="small muted">${occ} totalt</span>` : ""}</td>
+        <td>${badge(b.status)}</td></tr>`;
+    }).join("")}</tbody></table>` : `<p class="muted" style="margin:0">Inga bokningar i de här månaderna.</p>`;
+  bindRows(box);
 }
 
 // ================================================================ bokningsdialog
-async function openBooking(b = null, startDate = null) {
+async function openBooking(b = null, startDate = null, preset = {}) {
   const isNew = !b;
   const s = startDate ?? today();
-  b ??= { kind: "owner", status: "approved", start_date: s, end_date: iso(addDays(parse(s), 7)), name: "", email: me ?? "", phone: "", guests: 2, message: "", admin_note: "" };
+  b ??= { kind: "owner", status: "approved", start_date: s, end_date: iso(addDays(parse(s), 7)), name: "", email: me ?? "", phone: "",
+          guests: 2, whole_cabin: true, message: "", admin_note: "", ...preset };
   dlg.innerHTML = `<form method="dialog" id="bf">
     <div class="dlg-head"><h3>${isNew ? "Ny bokning" : esc(b.name)}</h3><button type="button" class="icon-btn" data-close aria-label="Stäng">${icon("x")}</button></div>
     <div class="dlg-body form">
@@ -262,11 +326,14 @@ async function openBooking(b = null, startDate = null) {
         <label>E-post<input type="email" name="email" value="${esc(b.email ?? "")}"></label>
         <label>Telefon<input name="phone" value="${esc(b.phone ?? "")}"></label>
       </div>
-      <label>Antal personer<input type="number" name="guests" min="1" max="30" value="${b.guests}"></label>
+      <div class="row-2" style="align-items:end">
+        <label>Antal personer<input type="number" name="guests" min="1" max="${CAP}" value="${b.guests}"></label>
+        <label class="check" style="padding-bottom:10px"><input type="checkbox" name="whole_cabin" ${b.whole_cabin ? "checked" : ""}><span>Hela stugan – inga fler kan bokas in på lediga platser</span></label>
+      </div>
       <label>Meddelande från gästen<textarea name="message" rows="2" style="min-height:0">${esc(b.message ?? "")}</textarea></label>
       <label>Hälsning till gästen <span class="muted" style="font-weight:400">(visas på gästsidan och i mejlet)</span><textarea name="admin_note" rows="2" style="min-height:0">${esc(b.admin_note ?? "")}</textarea></label>
       <label class="check"><input type="checkbox" name="notify" ${isNew ? "" : ""}><span>Skicka mejl till gästen om status (godkänd/avslagen/avbokad)</span></label>
-      <div id="conf" class="conflict small" style="color:var(--err);font-weight:600"></div>
+      <div id="conf"></div>
       ${isNew ? "" : `<div class="qrbox" style="margin-top:6px"><div class="qr" id="dqr"></div><div class="small">
         <p class="muted" style="margin:0 0 8px">Gästens personliga sida</p>
         <div class="actions"><button type="button" class="btn btn-ghost btn-sm" id="cpy">${icon("copy")} Kopiera länk</button>
@@ -286,10 +353,12 @@ async function openBooking(b = null, startDate = null) {
   const f = $("#bf");
   $$("[data-close]", dlg).forEach((x) => x.onclick = () => dlg.close());
   const checkConf = () => {
-    const tmp = { id: b.id, start_date: f.start_date.value, end_date: f.end_date.value };
-    const c = f.status.value === "approved" && tmp.end_date > tmp.start_date ? conflicts(tmp) : [];
-    $("#conf").textContent = c.length ? `⚠ Krockar med ${c.map((x) => `${x.name} (${fmtRange(x.start_date, x.end_date)})`).join(", ")}` : "";
+    const tmp = { id: b.id, start_date: f.start_date.value, end_date: f.end_date.value, kind: f.kind.value,
+                  guests: Number(f.guests.value) || 1, whole_cabin: f.whole_cabin.checked };
+    $("#conf").innerHTML = f.status.value === "approved" && tmp.end_date > tmp.start_date ? capacityNote(capacityCheck(tmp)) : "";
   };
+  f.kind.onchange = () => { if (f.kind.value === "guest" && isNew) f.whole_cabin.checked = false; checkConf(); };
+  f.guests.oninput = checkConf; f.whole_cabin.onchange = checkConf;
   f.start_date.onchange = () => {
     if (f.end_date.value <= f.start_date.value) f.end_date.value = iso(addDays(parse(f.start_date.value), 1));
     checkConf();
@@ -316,7 +385,11 @@ async function openBooking(b = null, startDate = null) {
     const d = Object.fromEntries(new FormData(f));
     if (d.end_date <= d.start_date) return toast("Utcheckning måste vara efter incheckning.", "err");
     const notify = !!d.notify; delete d.notify;
-    const data = { ...d, guests: Number(d.guests) || 1, email: d.email.trim() || null, phone: d.phone.trim() || null,
+    d.whole_cabin = !!d.whole_cabin;
+    if (d.status === "approved" && !capacityCheck({ ...d, id: b.id, guests: Number(d.guests) || 1 }).ok) {
+      return toast(`Platserna räcker inte de nätterna (max ${CAP}).`, "err");
+    }
+    const data = { ...d, guests: Math.min(Number(d.guests) || 1, CAP), email: d.email.trim() || null, phone: d.phone.trim() || null,
                    message: d.message.trim() || null, admin_note: d.admin_note.trim() || null };
     if (data.status !== b.status || isNew) Object.assign(data, { decided_by: me, decided_at: new Date().toISOString() });
     try {

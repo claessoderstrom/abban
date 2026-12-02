@@ -94,7 +94,7 @@ const real = {
 };
 
 // ------------------------------------------------------------------ demo
-const KEY = "stugan-demo-v2";
+const KEY = "stugan-demo-v3";
 function demoDb() {
   try {
     const raw = localStorage.getItem(KEY);
@@ -111,7 +111,9 @@ function demoDb() {
       mk({ name: "Familjen Berg", email: "berg@exempel.se", start_date: d(5), end_date: d(9), guests: 4 }),
       mk({ name: "Anna Lindqvist", email: "anna@exempel.se", start_date: d(14), end_date: d(17), status: "pending",
            message: "Hej! Vi är två vuxna och en hund – går det bra?", phone: "070-111 22 33", guests: 3 }),
-      mk({ name: "Egen vecka – Claes", email: "", start_date: d(24), end_date: d(31), kind: "owner", guests: 5 }),
+      mk({ name: "Egen vecka – Claes", email: "", start_date: d(24), end_date: d(31), kind: "owner", guests: 5, whole_cabin: true }),
+      mk({ name: "Familjen Lund", email: "lund@exempel.se", start_date: d(44), end_date: d(51), guests: 4 }),
+      mk({ name: "Kalle (delar med Lund)", email: "", start_date: d(46), end_date: d(49), kind: "owner", guests: 2 }),
       mk({ name: "Johan Ek", email: "johan@exempel.se", start_date: d(36), end_date: d(38), status: "pending" }),
     ],
     admins: [
@@ -147,6 +149,17 @@ function demoDb() {
 }
 const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* ignoreras */ } };
 const overlaps = (a, b) => a.start_date < b.end_date && b.start_date < a.end_date;
+// Samma regel som databasen: platser per natt får inte överstiga kapaciteten.
+const CAP = 6;
+const bedsOf = (b) => (b.kind === "blocked" || b.whole_cabin ? CAP : Math.min(Math.max(Number(b.guests) || 1, 1), CAP));
+function fits(db, b) {
+  const others = db.bookings.filter((x) => x.id !== b.id && x.status === "approved" && overlaps(x, b));
+  for (let t = new Date(b.start_date + "T12:00"); iso(t) < b.end_date; t = addDays(t, 1)) {
+    const day = iso(t);
+    if (others.filter((x) => x.start_date <= day && day < x.end_date).reduce((n, x) => n + bedsOf(x), 0) + bedsOf(b) > CAP) return false;
+  }
+  return true;
+}
 const wait = () => new Promise((r) => setTimeout(r, 150));
 
 const demo = {
@@ -174,7 +187,8 @@ const demo = {
     return { ...b, contacts: db.admins.filter((a) => a.phone).map(({ name, phone }) => ({ name, phone })),
              private: approved ? db.private : null,
              notices: approved ? db.log.filter((l) => l.public && !l.resolved_at).map(({ text, created_at }) => ({ text, created_at })) : null,
-             checked_out: db.log.some((l) => l.booking_id === b.id && l.kind === "checkout") };
+             checked_out: db.log.some((l) => l.booking_id === b.id && l.kind === "checkout"),
+             shared: approved && db.bookings.some((x) => x.id !== b.id && x.status === "approved" && overlaps(x, b)) };
   },
   async guestPost(token, kind, text) {
     await wait();
@@ -200,8 +214,7 @@ const demo = {
   async listBookings() { await wait(); return [...demoDb().bookings].sort((a, b) => b.start_date.localeCompare(a.start_date)); },
   async createBooking(b) {
     const db = demoDb();
-    if (b.status === "approved" && db.bookings.some((x) => x.status === "approved" && overlaps(x, b)))
-      throw new Error("Krockar med en annan godkänd bokning");
+    if (b.status === "approved" && !fits(db, b)) throw new Error("Platserna räcker inte de nätterna");
     const nb = { id: crypto.randomUUID(), token: crypto.randomUUID(), created_at: new Date().toISOString(), ...b };
     db.bookings.push(nb); save(db); return nb;
   },
@@ -209,8 +222,7 @@ const demo = {
     const db = demoDb();
     const b = db.bookings.find((x) => x.id === id);
     const next = { ...b, ...patch };
-    if (next.status === "approved" && db.bookings.some((x) => x.id !== id && x.status === "approved" && overlaps(x, next)))
-      throw new Error("Krockar med en annan godkänd bokning");
+    if (next.status === "approved" && !fits(db, next)) throw new Error("Platserna räcker inte de nätterna");
     Object.assign(b, patch); save(db); return b;
   },
   async deleteBooking(id) { const db = demoDb(); db.bookings = db.bookings.filter((x) => x.id !== id); save(db); },

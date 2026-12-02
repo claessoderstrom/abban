@@ -161,8 +161,10 @@ export function downloadIcs({ start_date, end_date, title, description, location
 // En natt d är upptagen om start_date <= d < end_date.
 // Väljer man ett intervall räknas nätterna start..end-1.
 export class Calendar {
-  constructor(el, { months = 2, selectable = false, onSelect, onDayClick, onNavigate, loader, showLabels = false } = {}) {
-    Object.assign(this, { el, months, selectable, onSelect, onDayClick, onNavigate, loader, showLabels });
+  // capacity: om satt räknas platser per natt (beds på varje bokning) och
+  // nätter med lediga platser kvar visas som "partial" (används i admin).
+  constructor(el, { months = 2, selectable = false, onSelect, onDayClick, onNavigate, loader, showLabels = false, capacity = null } = {}) {
+    Object.assign(this, { el, months, selectable, onSelect, onDayClick, onNavigate, loader, showLabels, capacity });
     const t = new Date();
     this.cursor = new Date(t.getFullYear(), t.getMonth(), 1);
     this.bookings = [];
@@ -195,10 +197,19 @@ export class Calendar {
     this.onNavigate?.(this.rangeFrom);
     this.load();
   }
+  // Läget en natt: busy (fullt), partial (platser kvar), pending (bara förfrågningar) eller null.
   nightState(d) {
-    let st = null;
-    for (const b of this.bookings) if (b.start_date <= d && d < b.end_date) { if (b.status === "busy") return b; st = b; }
-    return st;
+    const on = this.bookings.filter((b) => b.start_date <= d && d < b.end_date);
+    if (!on.length) return null;
+    const appr = on.filter((b) => b.status === "busy");
+    if (!appr.length) return { status: "pending", key: "p", list: on };
+    const cap = this.capacity;
+    const used = cap ? appr.reduce((sum, b) => sum + (b.beds ?? cap), 0) : Infinity;
+    if (!cap || used >= cap) {
+      const colors = [...new Set(appr.map((b) => b.color ?? "var(--busy)"))];
+      return { status: "busy", color: colors.length === 1 ? colors[0] : "var(--busy)", key: "b" + appr.map((b) => b.id).join(), list: on };
+    }
+    return { status: "partial", free: cap - used, color: "var(--partial)", key: "f" + appr.map((b) => b.id).join(), list: on };
   }
   rangeFree(a, b) {
     for (let d = parse(a); iso(d) < b; d = addDays(d, 1)) if (this.nightState(iso(d))?.status === "busy") return false;
@@ -255,23 +266,38 @@ export class Calendar {
         const prev = this.nightState(iso(addDays(parse(d), -1)));
         const cls = ["cal-day"];
         const col = (b) => b ? (b.color ?? (b.status === "busy" ? "var(--busy)" : "var(--pending)")) : "transparent";
+        const changes = !prev || !night || prev.key !== night.key;
         const style = night || prev ? `style="--l:${col(prev)};--r:${col(night)}"` : "";
         if (night || prev) cls.push("has-bk");
         if (night && night.status === "busy") cls.push("is-busy");
+        if (night?.status === "partial") cls.push("is-partial");
         if (night && !prev) cls.push("r-start");
         if (prev && !night) cls.push("r-end");
+        if (night && prev && changes) cls.push("r-change");
         if (d < t) cls.push("is-past");
         if (d === t) cls.push("is-today");
         if (start && d === start) cls.push("sel-start");
         if (tentativeEnd && d === tentativeEnd) cls.push("sel-end");
         if (start && tentativeEnd && d > start && d < tentativeEnd) cls.push("sel-mid");
         const disabled = this.selectable && d < t;
-        const lbl = "";
-        const tip = this.showLabels && (night?.label || prev?.label)
-          ? `title="${esc([prev?.label, night?.label].filter((x, i, a) => x && a.indexOf(x) === i).join(" / "))}"` : "";
-        const state = night ? (night.status === "busy" ? ", bokad" : ", preliminärt bokad") : "";
+        // Namn på bokningar (admin): visas där bokningen börjar och i början av varje veckorad.
+        let lbl = "";
+        const who = (b) => `${b.label}${b.beds != null && this.capacity ? ` (${b.beds >= this.capacity ? "hela" : b.beds})` : ""}`;
+        if (this.showLabels && night) {
+          const rowStart = date.getDay() === 1 || i === 1;
+          const starting = night.list.filter((b) => b.label && (b.start_date === d || rowStart));
+          if (starting.length) {
+            const rowEnd = iso(new Date(date.getFullYear(), date.getMonth(), Math.min(i + ((8 - date.getDay()) % 7 || 7), days + 1)));
+            const until = starting.reduce((m, b) => (b.end_date < m ? b.end_date : m), rowEnd);
+            const span = Math.max(1, nights(d, until));
+            lbl = `<small class="cal-lbl" style="--span:${span}">${esc(starting.map((b) => b.label).join(" · "))}</small>`;
+          }
+        }
+        if (night?.status === "partial") lbl += `<i class="cal-free" title="${night.free} lediga platser">+${night.free}</i>`;
+        const tip = this.showLabels && night ? `title="${esc(night.list.map(who).join(" · "))}"` : "";
+        const state = night ? ({ busy: ", bokad", partial: `, delvis bokad – ${night.free} platser kvar`, pending: ", preliminärt bokad" })[night.status] : "";
         html += `<button type="button" class="${cls.join(" ")}" ${style} ${tip} data-date="${d}" ${disabled ? "disabled" : ""}
-          aria-label="${fmtDate(d, { weekday: "long", day: "numeric", month: "long" })}${state}${this.showLabels && night?.label ? ": " + esc(night.label) : ""}"><span>${i}</span>${lbl}</button>`;
+          aria-label="${fmtDate(d, { weekday: "long", day: "numeric", month: "long" })}${state}${this.showLabels && night ? ": " + esc(night.list.map(who).join(", ")) : ""}"><span>${i}</span>${lbl}</button>`;
       }
       html += `</div></div>`;
     }
