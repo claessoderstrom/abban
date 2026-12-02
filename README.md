@@ -36,8 +36,8 @@ Två godkända bokningar kan aldrig överlappa. Det spärras i databasen. Byte s
    insert into public.admins (email, name, phone) values ('din@epost.se', 'Ditt Namn', '070-123 45 67');
    ```
 4. Öppna **Authentication → URL Configuration**:
-   - *Site URL*: `https://<ditt-github-namn>.github.io/<repo>/`
-   - *Redirect URLs*: lägg till `https://<ditt-github-namn>.github.io/<repo>/admin.html`
+   - *Site URL*: `https://www.abban.se/`
+   - *Redirect URLs*: lägg till `https://www.abban.se/admin.html`
 5. Öppna **Project Settings → API** och kopiera *Project URL* och *anon/publishable key* till `assets/js/config.js`. Båda är tänkta att ligga publikt. Behörigheterna styrs av Row Level Security i databasen.
 
 ### 2. E-post via Resend
@@ -51,7 +51,7 @@ Två godkända bokningar kan aldrig överlappa. Det spärras i databasen. Byte s
    supabase link --project-ref <ditt-projekt-id>
    ```
    ```bash
-   supabase secrets set RESEND_API_KEY=re_xxx MAIL_FROM="Stugan i Abborrberg <stugan@er-doman.se>" SITE_URL=https://<namn>.github.io/<repo> CALENDAR_KEY=<lång-slumpsträng> CRON_SECRET=<annan-lång-slumpsträng>
+   supabase secrets set RESEND_API_KEY=re_xxx MAIL_FROM="Stugan i Abborrberg <stugan@abban.se>" SITE_URL=https://www.abban.se CALENDAR_KEY=<lång-slumpsträng> CRON_SECRET=<annan-lång-slumpsträng>
    ```
    ```bash
    supabase functions deploy notify --no-verify-jwt
@@ -63,7 +63,13 @@ Två godkända bokningar kan aldrig överlappa. Det spärras i databasen. Byte s
 5. **Rekommenderat:** öppna *Authentication → Emails → SMTP Settings* och ange Resends SMTP (`smtp.resend.com`, port 465, användare `resend`, lösenord = API-nyckeln). Supabases inbyggda mejl för inloggningslänkar har en låg gräns per timme.
 
 ### 3. GitHub Pages
-Öppna repot och välj **Settings → Pages → Deploy from a branch → `main` / root**. Sajten hamnar på `https://<namn>.github.io/<repo>/`.
+Öppna repot och välj **Settings → Pages → Deploy from a branch → `main` / root**. Sajten ligger på **https://www.abban.se** via filen `CNAME`.
+
+DNS-poster hos Strato för webbplatsen:
+- CNAME `www` → `claessoderstrom.github.io`
+- A-post för `abban.se` → `185.199.108.153`
+
+Kryssa i **Enforce HTTPS** under Settings → Pages när certifikatet är utfärdat.
 
 ---
 
