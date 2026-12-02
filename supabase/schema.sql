@@ -113,6 +113,20 @@ create table if not exists public.guestbook (
 );
 
 -- ---------------------------------------------------------------------
+-- Tabellbehörigheter. Nyare Supabase-projekt ger inte detta automatiskt.
+-- Allmänheten (anon) får inget direkt – den går via funktionerna nedan.
+-- Inloggade får bara det som RLS-reglerna tillåter (= admins).
+-- service_role används av e-postfunktionen.
+-- ---------------------------------------------------------------------
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete
+  on public.admins, public.bookings, public.private_info, public.cabin_log, public.guestbook
+  to authenticated;
+grant all
+  on public.admins, public.bookings, public.private_info, public.cabin_log, public.guestbook
+  to service_role;
+
+-- ---------------------------------------------------------------------
 -- Row Level Security: bara admins kommer åt tabellerna direkt.
 -- Allmänheten går via funktionerna längre ner.
 -- ---------------------------------------------------------------------
