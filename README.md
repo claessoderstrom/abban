@@ -100,6 +100,10 @@ Saknas en fil visas en reservbild med årstidstoning, så sidan går aldrig sön
 ## Säsonger
 Instruktioner, packlista, utcheckningslista och tips om närområdet kan märkas med `season: "winter"` eller `season: "summer"` i `content.js`. Gästen ser det som gäller för ankomstdatumet och kan byta med en knapp. Vintermånaderna sätts i `SEASONS.winterMonths` (standard november–april). Ändrar ni dem, sätt även `supabase secrets set WINTER_MONTHS=11,12,1,2,3,4` så att påminnelsemejlen följer samma indelning. Hemliga säsongstips, till exempel var huvudkranen sitter, läggs i *Stuginfo* i admin.
 
+## Bokningar som admins gör
+- Bokningar som läggs in under **Ny bokning** i admin är godkända direkt.
+- Är man inloggad som admin och bokar via den vanliga bokningssidan blir bokningen också godkänd direkt och markerad som egen vecka. Man får då bekräftelsen med QR-kod, och de andra admins får ett mejl om bokningen.
+
 ## Dela stugan (platser per natt)
 Stugan har 6 platser. Det ställs in i `cabin_capacity()` i `supabase/schema.sql` och i `maxGuests` i `content.js`.
 - **Besökare:** en natt med en godkänd bokning är helt upptagen.

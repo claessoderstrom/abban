@@ -50,7 +50,7 @@ type Booking = {
   id: string; token: string; name: string; email: string | null; phone: string | null;
   start_date: string; end_date: string; guests: number; message: string | null;
   status: string; kind: string; admin_note: string | null; created_at: string; notified_at: string | null;
-  reminder_sent_at: string | null;
+  reminder_sent_at: string | null; created_by: string | null; whole_cabin: boolean;
 };
 
 // Dagens datum i Sverige (YYYY-MM-DD), oberoende av serverns tidszon.
@@ -97,6 +97,24 @@ async function send(to: string | string[], subject: string, html: string, attach
     body: JSON.stringify({ from: MAIL_FROM, to, subject, html, attachments }),
   });
   if (!res.ok) throw new Error(`Resend: ${res.status} ${await res.text()}`);
+}
+
+// Bekräftelsemejl med QR-kod till den personliga stugguiden.
+async function sendApproved(b: Booking, note = "") {
+  const guestUrl = `${SITE_URL}/gast.html?t=${b.token}`;
+  const first = esc(b.name.split(" ")[0]);
+  const png = await QRCode.toBuffer(guestUrl, { width: 360, margin: 1, color: { dark: "#22302a", light: "#ffffff" } });
+  const b64 = btoa(String.fromCharCode(...new Uint8Array(png)));
+  await send(b.email!, `Bokning bekräftad – ${CABIN} ${b.start_date}`, layout(
+    `Välkommen, ${first}!`,
+    `<p>Din bokning är <b>godkänd</b>. Vi ser fram emot att ni får njuta av stugan.</p>
+     ${summary(b)}${note}
+     <p>På din personliga sida hittar du allt du behöver: vägbeskrivning, hur du kommer in, hur allt i stugan fungerar,
+        tips på utflykter i närområdet och en checklista inför hemresan.</p>
+     ${button(guestUrl, "Öppna min stugguide")}
+     <p style="text-align:center;margin:8px 0 4px"><img src="cid:qrkod" width="180" height="180" alt="QR-kod till din stugguide" style="border-radius:8px"></p>
+     <p style="text-align:center;font-size:12px;color:#7a6f5c">Skanna QR-koden med mobilen – spara gärna mejlet till resan.</p>`,
+  ), [{ filename: "stugguide-qr.png", content: b64, content_id: "qrkod" }]);
 }
 
 async function callerIsAdmin(req: Request) {
@@ -146,7 +164,9 @@ Deno.serve(async (req) => {
     if (type === "new_request") {
       const { data: b } = await db.from("bookings").select("*").eq("token", token).maybeSingle<Booking>();
       // Bara färska, ej tidigare aviserade förfrågningar – skyddar mot spam via funktionen.
-      if (!b || b.status !== "pending" || b.notified_at ||
+      // Pending = gästens förfrågan. Approved + created_by = inloggad admin som bokade själv.
+      const byAdmin = b?.status === "approved" && !!b?.created_by;
+      if (!b || (b.status !== "pending" && !byAdmin) || b.notified_at ||
           Date.now() - new Date(b.created_at).getTime() > 15 * 60 * 1000) {
         return json({ ok: false, reason: "ignored" });
       }
@@ -155,6 +175,21 @@ Deno.serve(async (req) => {
       const guestUrl = `${SITE_URL}/gast.html?t=${b.token}`;
       const { data: admins } = await db.from("admins").select("email");
       const adminEmails = (admins ?? []).map((a: { email: string }) => a.email);
+
+      if (byAdmin) {
+        const jobs: Promise<unknown>[] = [];
+        if (b.email) jobs.push(sendApproved(b));
+        const others = adminEmails.filter((e) => e.toLowerCase() !== (b.created_by ?? "").toLowerCase());
+        if (others.length) {
+          jobs.push(send(others, `${b.name} har bokat stugan ${b.start_date}`, layout(
+            "Ny egen bokning",
+            `<p><b>${esc(b.name)}</b> har bokat in sig${b.whole_cabin ? " (hela stugan)" : ` på ${b.guests} platser`}. Bokningen är godkänd direkt eftersom den gjordes av en admin.</p>
+             ${summary(b)}${button(`${SITE_URL}/admin.html#calendar`, "Visa i kalendern")}`,
+          )));
+        }
+        await Promise.all(jobs);
+        return json({ ok: true });
+      }
 
       const jobs: Promise<unknown>[] = [];
       if (b.email) {
@@ -194,18 +229,7 @@ Deno.serve(async (req) => {
         ? `<p style="background:#f3ead8;padding:12px 14px;border-radius:8px"><i>${esc(b.admin_note)}</i></p>` : "";
 
       if (b.status === "approved") {
-        const png = await QRCode.toBuffer(guestUrl, { width: 360, margin: 1, color: { dark: "#22302a", light: "#ffffff" } });
-        const b64 = btoa(String.fromCharCode(...new Uint8Array(png)));
-        await send(b.email, `Bokning bekräftad – ${CABIN} ${b.start_date}`, layout(
-          `Välkommen, ${first}!`,
-          `<p>Din bokning är <b>godkänd</b>. Vi ser fram emot att ni får njuta av stugan.</p>
-           ${summary(b)}${note}
-           <p>På din personliga sida hittar du allt du behöver: vägbeskrivning, hur du kommer in, hur allt i stugan fungerar,
-              tips på utflykter i närområdet och en checklista inför hemresan.</p>
-           ${button(guestUrl, "Öppna min stugguide")}
-           <p style="text-align:center;margin:8px 0 4px"><img src="cid:qrkod" width="180" height="180" alt="QR-kod till din stugguide" style="border-radius:8px"></p>
-           <p style="text-align:center;font-size:12px;color:#7a6f5c">Skanna QR-koden med mobilen – spara gärna mejlet till resan.</p>`,
-        ), [{ filename: "stugguide-qr.png", content: b64, content_id: "qrkod" }]);
+        await sendApproved(b, note);
       } else if (b.status === "rejected") {
         await send(b.email, `Angående din förfrågan – ${CABIN}`, layout(
           `Hej ${first}`,

@@ -232,14 +232,19 @@ as $$
 $$;
 
 -- Bokningsförfrågan från besökare. Returnerar den hemliga token som
--- ger tillgång till gästsidan.
+-- ger tillgång till gästsidan. Är den som bokar inloggad admin blir
+-- bokningen godkänd direkt (egen vecka) och får dela lediga platser.
 create or replace function public.request_booking(
   p_start date, p_end date, p_name text, p_email text,
   p_phone text default null, p_guests int default 1, p_message text default null
 ) returns uuid
 language plpgsql security definer set search_path = public
 as $$
-declare v_token uuid;
+declare
+  v_token uuid;
+  v_admin boolean := public.is_admin();
+  v_me    text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  v_alone boolean;
 begin
   if p_start < current_date then
     raise exception 'Incheckningsdatumet har redan passerat';
@@ -256,22 +261,31 @@ begin
   if coalesce(trim(p_email), '') !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
     raise exception 'Ange en giltig e-postadress';
   end if;
-  if public.max_occupancy(p_start, p_end) > 0 then
+  v_alone := public.max_occupancy(p_start, p_end) = 0;
+  if not v_alone and not v_admin then
     raise exception 'Datumen är tyvärr redan bokade';
   end if;
-  if (select count(*) from public.bookings
+  if not v_admin and (select count(*) from public.bookings
       where lower(email) = lower(trim(p_email))
         and created_at > now() - interval '1 hour') >= 5 then
     raise exception 'För många förfrågningar – försök igen om en stund';
   end if;
 
-  insert into public.bookings (start_date, end_date, name, email, phone, guests, message)
+  -- (för admins kontrollerar triggern check_capacity att platserna räcker)
+  insert into public.bookings (start_date, end_date, name, email, phone, guests, message,
+                               status, kind, whole_cabin, decided_by, decided_at, created_by)
   values (p_start, p_end,
           left(trim(p_name), 100),
           left(lower(trim(p_email)), 200),
           left(nullif(trim(p_phone), ''), 40),
           greatest(1, least(coalesce(p_guests, 1), public.cabin_capacity())),
-          left(nullif(trim(p_message), ''), 2000))
+          left(nullif(trim(p_message), ''), 2000),
+          case when v_admin then 'approved' else 'pending' end,
+          case when v_admin then 'owner' else 'guest' end,
+          v_admin and v_alone,
+          case when v_admin then v_me end,
+          case when v_admin then now() end,
+          case when v_admin then v_me end)
   returning token into v_token;
 
   return v_token;

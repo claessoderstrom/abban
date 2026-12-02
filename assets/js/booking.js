@@ -16,6 +16,19 @@ $("#rules").innerHTML = RULES.map((r) => `<li>${esc(r)}</li>`).join("");
 $("#guests").innerHTML = Array.from({ length: CABIN.maxGuests }, (_, i) =>
   `<option value="${i + 1}" ${i === 1 ? "selected" : ""}>${plural(i + 1, "person", "personer")}</option>`).join("");
 
+// ---------- inloggad admin? Då godkänns bokningen direkt.
+if (!DEMO) {
+  api.session().then(async (session) => {
+    if (!session || !(await api.isAdmin())) return;
+    const note = document.createElement("div");
+    note.className = "notice";
+    note.style.background = "color-mix(in srgb, var(--ok) 15%, var(--surface))";
+    note.innerHTML = `${icon("check")}<div>Du är inloggad som admin (${esc(session.user.email)}). Din bokning godkänns direkt.</div>`;
+    $("#form").prepend(note);
+    if (!$("#form").email.value) $("#form").email.value = session.user.email;
+  }).catch(() => {});
+}
+
 // ---------- kalender
 // Temat följer valt ankomstdatum, annars första månaden som visas i kalendern.
 let sel = { start: null, end: null };
@@ -89,10 +102,16 @@ $("#form").addEventListener("submit", async (e) => {
 async function showSuccess(token, data) {
   const url = guestUrl(token);
   const { start, end } = sel;
+  let approved = false;
+  try { approved = (await api.getGuestBooking(token))?.status === "approved"; } catch { /* visa som förfrågan */ }
   $("#formCard").innerHTML = `<div class="success">
-    <span class="badge badge-pending">${icon("clock")} Väntar på godkännande</span>
-    <h3 style="margin-top:14px">Tack ${esc(data.name.split(" ")[0])}!</h3>
-    <p>Din förfrågan för <b>${fmtRange(start, end)}</b> är skickad. Vi har mejlat en bekräftelse till <b>${esc(data.email)}</b> och hör av oss så snart någon av oss har tittat på den.</p>
+    ${approved
+      ? `<span class="badge badge-approved">${icon("check")} Bokad och godkänd</span>
+         <h3 style="margin-top:14px">Klart, ${esc(data.name.split(" ")[0])}!</h3>
+         <p>Du är inloggad som admin, så bokningen för <b>${fmtRange(start, end)}</b> är godkänd direkt. Bekräftelsen med QR-kod är mejlad till <b>${esc(data.email)}</b>, och de andra ägarna har fått besked.</p>`
+      : `<span class="badge badge-pending">${icon("clock")} Väntar på godkännande</span>
+         <h3 style="margin-top:14px">Tack ${esc(data.name.split(" ")[0])}!</h3>
+         <p>Din förfrågan för <b>${fmtRange(start, end)}</b> är skickad. Vi har mejlat en bekräftelse till <b>${esc(data.email)}</b> och hör av oss så snart någon av oss har tittat på den.</p>`}
     <div class="qr">${await qrSvg(url, 180)}</div>
     <p class="small muted">Spara länken – där följer du din bokning och hittar allt om stugan.</p>
     <div class="actions" style="justify-content:center">
